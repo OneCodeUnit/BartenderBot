@@ -1,7 +1,7 @@
 ﻿using System.Threading;
 using System.Threading.Tasks;
 using DSharpPlus;
-using DSharpPlus.CommandsNext;
+using DSharpPlus.SlashCommands;
 
 namespace BartenderBot
 {
@@ -14,17 +14,16 @@ namespace BartenderBot
 
         static async Task MainAsync()
         {
-            DiscordConfiguration config = new();
-            config.Token = System.IO.File.ReadAllText("token.txt");
-            config.MinimumLogLevel = Microsoft.Extensions.Logging.LogLevel.Information;
-            config.Intents = DiscordIntents.MessageContents | DiscordIntents.GuildMessages | DiscordIntents.Guilds;
+            DiscordConfiguration config = new()
+            {
+                Token = System.IO.File.ReadAllText("token.txt"),
+                MinimumLogLevel = Microsoft.Extensions.Logging.LogLevel.Information,
+                Intents = DiscordIntents.MessageContents | DiscordIntents.GuildMessages | DiscordIntents.Guilds
+            };
             DiscordClient discord = new(config);
 
-            CommandsNextConfiguration commandsConfig = new();
-            commandsConfig.StringPrefixes = new[] { "!" };
-            CommandsNextExtension commands = discord.UseCommandsNext(commandsConfig);
-
-            commands.RegisterCommands<CommandModule>();
+            var slash = discord.UseSlashCommands();
+            slash.RegisterCommands<SlashCommands>();
 
             await discord.ConnectAsync();
             await Task.Delay(Timeout.Infinite);
