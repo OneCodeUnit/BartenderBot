@@ -12,7 +12,7 @@ namespace BartenderBot
         private readonly Random random = new();
 
         [SlashCommand("налей", "Заказать случайный напиток для всех!")]
-        public async Task BeerCommandAll(InteractionContext ctx) 
+        public async Task BeerCommandAll(InteractionContext ctx)
         {
             string author = ctx.User.Mention;
             int order = random.Next(beer.Length);
