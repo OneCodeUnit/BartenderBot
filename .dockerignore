@@ -1,0 +1,9 @@
+**
+!BartenderBot.csproj
+!Program.cs
+!BotOptions.cs
+!DrinkService.cs
+!BotCommands.cs
+!CommandResponses.cs
+!ConfiguredChannelCheck.cs
+!CommandSetup.cs

@@ -1,0 +1,21 @@
+services:
+  bartenderbot:
+    image: ${BARTENDERBOT_IMAGE:-bartenderbot:local}
+    build: .
+    env_file:
+      - path: .env
+        format: raw
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

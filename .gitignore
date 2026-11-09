@@ -365,3 +365,8 @@ FodyWeavers.xsd
 /game.txt
 /bar.txt
 /Upload
+.env
+.env.*
+!.env.example
+TestResults/
+artifacts/

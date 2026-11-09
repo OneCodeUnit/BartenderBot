@@ -1,2 +1,2 @@
-dotnet publish BartenderBot.csproj -p:PublishProfile=Properties\PublishProfiles\FolderProfile1.pubxml
+dotnet publish BartenderBot.csproj -c Release -o artifacts\publish
 pause

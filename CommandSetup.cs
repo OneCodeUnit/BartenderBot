@@ -1,0 +1,44 @@
+using DSharpPlus.Commands;
+using DSharpPlus.Commands.Processors.SlashCommands;
+using DSharpPlus.Extensions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace BartenderBot;
+
+public static class CommandSetup
+{
+    public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
+    {
+        services.AddDiscordClient(options.Token, SlashCommandProcessor.RequiredIntents);
+        services.AddCommandsExtension((provider, extension) =>
+        {
+            extension.AddCommands([typeof(BotCommands)]);
+            extension.AddProcessor(new SlashCommandProcessor());
+            extension.AddCheck<ConfiguredChannelCheck>();
+            extension.CommandErrored += async (_, e) =>
+            {
+                var logger = provider.GetRequiredService<ILogger<BotCommands>>();
+                logger.LogError("Command {Command} failed ({ErrorType}).", e.Context.Command.Name,
+                    e.Exception.GetType().Name);
+                try
+                {
+                    if (e.Context is SlashCommandContext context)
+                        await context.RespondAsync(options.Allows(context.Guild?.Id, context.Channel.Id)
+                            ? "Не удалось выполнить команду. Проверьте настройки и права бота."
+                            : ConfiguredChannelCheck.DeniedMessage, true);
+                }
+                catch (Exception responseError)
+                {
+                    logger.LogWarning("Could not send error response ({ErrorType}).", responseError.GetType().Name);
+                }
+            };
+        }, new CommandsConfiguration
+        {
+            DebugGuildId = options.GuildId,
+            RegisterDefaultCommandProcessors = false,
+            UseDefaultCommandErrorHandler = false
+        });
+        return services;
+    }
+}
