@@ -21,7 +21,7 @@
 
 В Discord Developer Portal откройте приложение → **Bot** → **Privileged Gateway Intents** и включите **Message Content Intent**. В выбранном канале боту нужны права **View Channel**, **Read Message History**, **Send Messages** и **Attach Files**. Перезапустите бота после изменения настроек.
 
-Для каждой уникальной ссылки вида `https://steamcommunity.com/sharedfiles/filedetails/?id=2914375951` в новом сообщении пользователя бот отправляет картинку ответом без упоминания автора. Дополнительные параметры ссылки игнорируются. Бот пропускает работы без доступного превью и изображения больше 10 МиБ. Для поиска картинки он передаёт числовой ID в [Steam Web API](https://partner.steamgames.com/doc/webapi/ISteamRemoteStorage#GetPublishedFileDetails).
+Если в сообщении есть ссылки вида `https://steamcommunity.com/sharedfiles/filedetails/?id=2914375951`, бот прикрепляет доступные превью в порядке ссылок к одному ответу без упоминания автора. Если ссылок больше десяти, бот обрабатывает первые десять и сообщает об ограничении в том же ответе. Дополнительные параметры ссылки игнорируются. Бот пропускает работы без доступного превью и изображения больше 10 МиБ. Для поиска картинки он передаёт числовой ID в [Steam Web API](https://partner.steamgames.com/doc/webapi/ISteamRemoteStorage#GetPublishedFileDetails).
 
 ## Локальный запуск и тесты
 

@@ -14,19 +14,21 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
         if (e.Guild?.Id != options.GuildId || e.Channel.Id != options.WorkshopChannelId || e.Author.IsBot)
             return;
 
-        foreach (var id in WorkshopPreviews.FindIds(e.Message.Content))
+        try
         {
-            try
+            await previews.SendAsync(e.Message.Content, (attachments, notice) =>
             {
-                await previews.SendAsync(id, (name, stream) => e.Channel.SendMessageAsync(
-                    new DiscordMessageBuilder().WithReply(e.Message.Id, false, true).AddFile(name, stream)),
-                    lifetime.ApplicationStopping);
-            }
-            catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested) { return; }
-            catch (Exception ex)
-            {
-                logger.LogWarning("Could not send Workshop preview {WorkshopId} ({ErrorType}).", id, ex.GetType().Name);
-            }
+                var reply = new DiscordMessageBuilder().WithReply(e.Message.Id, false, true);
+                if (notice is not null) reply.WithContent(notice);
+                foreach (var (name, stream) in attachments)
+                    reply.AddFile(name, stream);
+                return e.Channel.SendMessageAsync(reply);
+            }, lifetime.ApplicationStopping);
+        }
+        catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Could not reply to message {MessageId} ({ErrorType}).", e.Message.Id, ex.GetType().Name);
         }
     }
 }

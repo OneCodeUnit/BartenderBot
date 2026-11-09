@@ -9,10 +9,10 @@ public class WorkshopPreviewsTests
     private const string Link = "https://steamcommunity.com/sharedfiles/filedetails/?id=";
 
     [Fact]
-    public void ExtractsDistinctNumericIdsFromMessage()
+    public void ExtractsNumericIdsInMessageOrder()
     {
         var message = $"мод <{Link}2914375951&tscn=1794224098> [копия]({Link}2914375951) {Link}42.";
-        Assert.Equal(new ulong[] { 2914375951, 42 }, WorkshopPreviews.FindIds(message));
+        Assert.Equal(new ulong[] { 2914375951, 2914375951, 42 }, WorkshopPreviews.FindIds(message));
     }
 
     [Theory]
@@ -29,6 +29,7 @@ public class WorkshopPreviewsTests
     private sealed class SteamStub(string url) : HttpMessageHandler
     {
         public int Requests { get; private set; }
+        public List<string> Forms { get; } = [];
         public static readonly byte[] Image = "GIF89a-example-data"u8.ToArray();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -37,7 +38,7 @@ public class WorkshopPreviewsTests
             if (request.Method == HttpMethod.Post)
             {
                 Assert.Equal("api.steampowered.com", request.RequestUri!.Host);
-                Assert.Equal("itemcount=1&publishedfileids%5B0%5D=42", await request.Content!.ReadAsStringAsync(token));
+                Forms.Add(await request.Content!.ReadAsStringAsync(token));
                 return new(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new { response = new
@@ -58,9 +59,11 @@ public class WorkshopPreviewsTests
     {
         using var service = new WorkshopPreviews(new HttpClient(new SteamStub("https://images.steamusercontent.com/ugc/example")));
         string? path = null;
-        async Task Send(string name, Stream stream)
+        async Task Send(IReadOnlyList<(string Name, Stream Stream)> files, string? notice)
         {
-            Assert.Equal("workshop-42.gif", name);
+            var attachment = Assert.Single(files);
+            var stream = attachment.Stream;
+            Assert.Equal("workshop-1-42.gif", attachment.Name);
             path = Assert.IsType<FileStream>(stream).Name;
             Assert.Equal(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), Path.GetDirectoryName(path));
             using var copy = new MemoryStream();
@@ -69,9 +72,9 @@ public class WorkshopPreviewsTests
             if (fail) throw new IOException();
         }
         if (fail)
-            await Assert.ThrowsAsync<IOException>(() => service.SendAsync(42, Send, TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<IOException>(() => service.SendAsync(Link + "42", Send, TestContext.Current.CancellationToken));
         else
-            await service.SendAsync(42, Send, TestContext.Current.CancellationToken);
+            await service.SendAsync(Link + "42", Send, TestContext.Current.CancellationToken);
         Assert.NotNull(path);
         Assert.False(File.Exists(path));
     }
@@ -81,7 +84,30 @@ public class WorkshopPreviewsTests
     {
         var stub = new SteamStub("https://images.steamusercontent.com.example.org/preview");
         using var service = new WorkshopPreviews(new HttpClient(stub));
-        await service.SendAsync(42, (_, _) => throw new InvalidOperationException(), TestContext.Current.CancellationToken);
+        await service.SendAsync(Link + "42", (_, _) => throw new InvalidOperationException(), TestContext.Current.CancellationToken);
         Assert.Equal(1, stub.Requests);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public async Task RepliesOnceWithFirstTenPreviewsInOrder(int links)
+    {
+        var stub = new SteamStub("https://images.steamusercontent.com/ugc/example");
+        using var service = new WorkshopPreviews(new HttpClient(stub));
+        var ids = Enumerable.Range(1, links).Reverse().ToArray();
+        var expected = ids.Take(10).ToArray();
+        var replies = 0;
+        await service.SendAsync(string.Join(" ", ids.Select(id => Link + id)), (files, notice) =>
+        {
+            replies++;
+            Assert.Equal(expected.Select((id, i) => $"workshop-{i + 1}-{id}.gif"), files.Select(f => f.Name));
+            Assert.All(files, file => Assert.True(file.Stream.CanRead));
+            Assert.Equal(links > 10 ? "Показаны только первые 10 превью." : null, notice);
+            return Task.CompletedTask;
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal(1, replies);
+        Assert.Equal(expected.Select(id => $"itemcount=1&publishedfileids%5B0%5D={id}"), stub.Forms);
     }
 }

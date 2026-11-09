@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
 
 namespace BartenderBot;
 
-public sealed partial class WorkshopPreviews(HttpClient http) : IDisposable
+public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPreviews>? logger = null) : IDisposable
 {
+    private const int MaxAttachments = 10;
     private const int MaxBytes = 10 * 1024 * 1024;
     private const string DetailsUrl = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/";
 
@@ -14,14 +16,53 @@ public sealed partial class WorkshopPreviews(HttpClient http) : IDisposable
 
     public static IEnumerable<ulong> FindIds(string? content)
     {
-        var seen = new HashSet<ulong>();
         foreach (Match match in WorkshopLink().Matches(content ?? ""))
             if (ulong.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                && id > 0 && seen.Add(id))
+                && id > 0)
                 yield return id;
     }
 
-    public async Task SendAsync(ulong id, Func<string, Stream, Task> send, CancellationToken cancellation)
+    public async Task SendAsync(string? content, Func<IReadOnlyList<(string Name, Stream Stream)>, string?, Task> send,
+        CancellationToken cancellation)
+    {
+        var ids = FindIds(content).Take(MaxAttachments + 1).ToArray();
+        if (ids.Length == 0) return;
+
+        var attachments = new List<(string Name, Stream Stream)>();
+        var files = new List<FileStream>();
+        try
+        {
+            foreach (var id in ids.Take(MaxAttachments))
+            {
+                cancellation.ThrowIfCancellationRequested();
+                try
+                {
+                    var attachment = await DownloadAsync(id, files, cancellation);
+                    if (attachment.HasValue) attachments.Add(attachment.Value);
+                }
+                catch (Exception ex) when (!cancellation.IsCancellationRequested)
+                {
+                    logger?.LogWarning("Could not download Workshop preview {WorkshopId} ({ErrorType}).", id, ex.GetType().Name);
+                }
+            }
+            string? notice = null;
+            if (ids.Length > MaxAttachments)
+                notice = attachments.Count == MaxAttachments
+                    ? "Показаны только первые 10 превью."
+                    : $"Обработаны только первые 10 ссылок. Доступно превью: {attachments.Count}.";
+
+            cancellation.ThrowIfCancellationRequested();
+            if (attachments.Count > 0 || notice is not null)
+                await send(attachments, notice);
+        }
+        finally
+        {
+            foreach (var file in files)
+                await file.DisposeAsync();
+        }
+    }
+
+    private async Task<(string Name, Stream Stream)?> DownloadAsync(ulong id, List<FileStream> files, CancellationToken cancellation)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -41,32 +82,33 @@ public sealed partial class WorkshopPreviews(HttpClient http) : IDisposable
             || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length != 0
             || uri.IdnHost is not ("images.steamusercontent.com" or "steamuserimages-a.akamaihd.net"
                 or "cdn.steamusercontent.com" or "shared.fastly.steamstatic.com"))
-            return;
+            return null;
 
         using var image = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
         image.EnsureSuccessStatusCode();
         if (image.Content.Headers.ContentLength > MaxBytes)
-            return;
+            return null;
         using var source = await image.Content.ReadAsStreamAsync(token);
         var buffer = new byte[81920];
         var headerLength = await source.ReadAtLeastAsync(buffer.AsMemory(0, 12), 12, false, token);
         var extension = ImageExtension(buffer.AsSpan(0, headerLength));
         if (extension is null)
-            return;
+            return null;
 
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+        var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
             8192, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        files.Add(file);
         await file.WriteAsync(buffer.AsMemory(0, headerLength), token);
         int count;
         while ((count = await source.ReadAsync(buffer, token)) > 0)
         {
             if (file.Position + count > MaxBytes)
-                return;
+                return null;
             await file.WriteAsync(buffer.AsMemory(0, count), token);
         }
         file.Position = 0;
-        await send($"workshop-{id}.{extension}", file);
+        return ($"workshop-{files.Count}-{id}.{extension}", file);
     }
 
     private static string? ImageExtension(ReadOnlySpan<byte> bytes)

@@ -19,11 +19,11 @@ public static class CommandSetup
         services.AddDiscordClient(options.Token, intents);
         if (options.WorkshopChannelId.HasValue)
         {
-            services.AddSingleton(_ => new WorkshopPreviews(
+            services.AddSingleton(provider => new WorkshopPreviews(
                 new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
                 {
                     MaxResponseContentBufferSize = 1024 * 1024
-                }));
+                }, provider.GetRequiredService<ILogger<WorkshopPreviews>>()));
             services.ConfigureEventHandlers(events => events.AddEventHandlers<WorkshopMessageHandler>());
         }
         services.AddSingleton<GatewayClient>();
