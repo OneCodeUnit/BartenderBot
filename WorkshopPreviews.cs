@@ -29,20 +29,40 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         if (ids.Length == 0) return;
 
         var attachments = new List<(string Name, Stream Stream)>();
+        long remaining = 24L * 1024 * 1024;
+        int skipped = 0;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(TimeSpan.FromMinutes(1));
+        cancellation = deadline.Token;
         var files = new List<FileStream>();
         try
         {
-            foreach (var id in ids.Take(MaxAttachments))
+            var selected = ids.Take(MaxAttachments).ToArray();
+            var previews = await FetchDetailsAsync(selected, cancellation);
+            foreach (var id in selected)
             {
                 cancellation.ThrowIfCancellationRequested();
                 try
                 {
-                    var attachment = await DownloadAsync(id, files, cancellation);
-                    if (attachment.HasValue) attachments.Add(attachment.Value);
+                    if (!previews.TryGetValue(id, out var uri)) continue;
+                    var attachment = await DownloadAsync(id, uri, files, cancellation);
+                    if (attachment is { } item)
+                    {
+                        if (item.Stream.Length <= remaining)
+                        {
+                            remaining -= item.Stream.Length;
+                            attachments.Add(item);
+                        }
+                        else
+                        {
+                            await item.Stream.DisposeAsync();
+                            skipped++;
+                        }
+                    }
                 }
                 catch (Exception ex) when (!cancellation.IsCancellationRequested)
                 {
-                    logger?.LogWarning("Could not download Workshop preview {WorkshopId} ({ErrorType}).", id, ex.GetType().Name);
+                    logger?.LogWarning("Could not download Workshop preview {WorkshopId} ({ErrorType}, HTTP {Status}).", id, ex.GetType().Name, (ex as HttpRequestException)?.StatusCode);
                 }
             }
             string? notice = null;
@@ -52,6 +72,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
                     : $"Обработаны только первые 10 ссылок. Доступно превью: {attachments.Count}.";
 
             cancellation.ThrowIfCancellationRequested();
+            if (skipped > 0) notice = $"{notice} Пропущено из-за размера ответа: {skipped}.".Trim();
             if (attachments.Count > 0 || notice is not null)
                 await send(attachments, notice);
         }
@@ -62,28 +83,37 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         }
     }
 
-    private async Task<(string Name, Stream Stream)?> DownloadAsync(ulong id, List<FileStream> files, CancellationToken cancellation)
+    private async Task<Dictionary<ulong, Uri>> FetchDetailsAsync(ulong[] ids, CancellationToken token)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        var token = timeout.Token;
-        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["itemcount"] = "1",
-            ["publishedfileids[0]"] = id.ToString(CultureInfo.InvariantCulture)
-        });
+        var unique = ids.Distinct().ToArray();
+        var fields = new Dictionary<string, string> { ["itemcount"] = unique.Length.ToString(CultureInfo.InvariantCulture) };
+        for (int i = 0; i < unique.Length; i++)
+            fields[$"publishedfileids[{i}]"] = unique[i].ToString(CultureInfo.InvariantCulture);
+        using var form = new FormUrlEncodedContent(fields);
         using var details = await http.PostAsync(DetailsUrl, form, token);
         details.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await details.Content.ReadAsByteArrayAsync(token));
         var items = json.RootElement.GetProperty("response").GetProperty("publishedfiledetails");
-        if (items.GetArrayLength() == 0 || items[0].GetProperty("result").GetInt32() != 1
-            || !items[0].TryGetProperty("preview_url", out var preview)
-            || !Uri.TryCreate(preview.GetString(), UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length != 0
-            || uri.IdnHost is not ("images.steamusercontent.com" or "steamuserimages-a.akamaihd.net"
-                or "cdn.steamusercontent.com" or "shared.fastly.steamstatic.com"))
-            return null;
+        var result = new Dictionary<ulong, Uri>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.TryGetProperty("result", out var status) && status.TryGetInt32(out var code) && code == 1
+                && item.TryGetProperty("publishedfileid", out var key) && ulong.TryParse(key.GetString(), out var id)
+                && item.TryGetProperty("preview_url", out var preview)
+                && Uri.TryCreate(preview.GetString(), UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo.Length == 0
+                && uri.IdnHost is ("images.steamusercontent.com" or "steamuserimages-a.akamaihd.net"
+                    or "cdn.steamusercontent.com" or "shared.fastly.steamstatic.com"))
+                result[id] = uri;
+        }
+        return result;
+    }
 
+    private async Task<(string Name, Stream Stream)?> DownloadAsync(ulong id, Uri uri, List<FileStream> files, CancellationToken cancellation)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
         using var image = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
         image.EnsureSuccessStatusCode();
         if (image.Content.Headers.ContentLength > MaxBytes)
@@ -98,17 +128,24 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
             8192, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-        files.Add(file);
-        await file.WriteAsync(buffer.AsMemory(0, headerLength), token);
-        int count;
-        while ((count = await source.ReadAsync(buffer, token)) > 0)
+        try
         {
-            if (file.Position + count > MaxBytes)
-                return null;
-            await file.WriteAsync(buffer.AsMemory(0, count), token);
+            await file.WriteAsync(buffer.AsMemory(0, headerLength), token);
+            int count;
+            while ((count = await source.ReadAsync(buffer, token)) > 0)
+            {
+                if (file.Position + count > MaxBytes)
+                    return null;
+                await file.WriteAsync(buffer.AsMemory(0, count), token);
+            }
+            file.Position = 0;
+            files.Add(file);
+            return ($"workshop-{files.Count}-{id}.{extension}", file);
         }
-        file.Position = 0;
-        return ($"workshop-{files.Count}-{id}.{extension}", file);
+        finally
+        {
+            if (!files.Contains(file)) await file.DisposeAsync();
+        }
     }
 
     private static string? ImageExtension(ReadOnlySpan<byte> bytes)

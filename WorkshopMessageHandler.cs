@@ -9,10 +9,14 @@ namespace BartenderBot;
 public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews previews,
     IHostApplicationLifetime lifetime, ILogger<WorkshopMessageHandler> logger) : IEventHandler<MessageCreatedEventArgs>
 {
+    private static readonly SemaphoreSlim Slots = new(2);
+
     public async Task HandleEventAsync(DiscordClient client, MessageCreatedEventArgs e)
     {
         if (e.Guild?.Id != options.GuildId || !options.WorkshopChannelIds.Contains(e.Channel.Id) || e.Author.IsBot)
             return;
+
+        if (!WorkshopPreviews.FindIds(e.Message.Content).Any() || !Slots.Wait(0)) return;
 
         try
         {
@@ -28,7 +32,11 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
         catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            logger.LogWarning("Could not reply to message {MessageId} ({ErrorType}).", e.Message.Id, ex.GetType().Name);
+            logger.LogWarning("Workshop processing or Discord reply failed for {MessageId} ({ErrorType}, HTTP {Status}).", e.Message.Id, ex.GetType().Name, (ex as HttpRequestException)?.StatusCode);
+        }
+        finally
+        {
+            Slots.Release();
         }
     }
 }

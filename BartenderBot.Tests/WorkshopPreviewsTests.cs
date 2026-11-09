@@ -26,7 +26,7 @@ public class WorkshopPreviewsTests
     public void IgnoresUnrelatedOrInvalidLinks(string message) =>
         Assert.Empty(WorkshopPreviews.FindIds(message));
 
-    private sealed class SteamStub(string url) : HttpMessageHandler
+    private sealed class SteamStub(string url, byte[]? payload = null) : HttpMessageHandler
     {
         public int Requests { get; private set; }
         public List<string> Forms { get; } = [];
@@ -43,12 +43,12 @@ public class WorkshopPreviewsTests
                 {
                     Content = JsonContent.Create(new { response = new
                     {
-                        publishedfiledetails = new[] { new { result = 1, preview_url = url } }
+                        publishedfiledetails = Forms.Last().Split('&').Skip(1).Reverse().Select(field => new { publishedfileid = field.Split('=')[1], result = 1, preview_url = url })
                     } })
                 };
             }
             Assert.Equal(url, request.RequestUri!.AbsoluteUri);
-            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(Image) };
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(payload ?? Image) };
         }
     }
 
@@ -80,6 +80,24 @@ public class WorkshopPreviewsTests
     }
 
     [Fact]
+    public async Task KeepsReplyWithinCombinedUploadBudget()
+    {
+        var image = new byte[9 * 1024 * 1024];
+        SteamStub.Image.CopyTo(image, 0);
+        var stub = new SteamStub("https://images.steamusercontent.com/ugc/example", image);
+        using var service = new WorkshopPreviews(new HttpClient(stub));
+        var sent = false;
+        await service.SendAsync($"{Link}1 {Link}2 {Link}3", (files, notice) =>
+        {
+            Assert.Equal(2, files.Count);
+            Assert.Contains("1", notice);
+            sent = true;
+            return Task.CompletedTask;
+        }, TestContext.Current.CancellationToken);
+        Assert.True(sent);
+    }
+
+    [Fact]
     public async Task SkipsUntrustedPreviewHost()
     {
         var stub = new SteamStub("https://images.steamusercontent.com.example.org/preview");
@@ -108,6 +126,6 @@ public class WorkshopPreviewsTests
             return Task.CompletedTask;
         }, TestContext.Current.CancellationToken);
         Assert.Equal(1, replies);
-        Assert.Equal(expected.Select(id => $"itemcount=1&publishedfileids%5B0%5D={id}"), stub.Forms);
+        Assert.Equal($"itemcount={expected.Length}&" + string.Join("&", expected.Select((id, i) => $"publishedfileids%5B{i}%5D={id}")), Assert.Single(stub.Forms));
     }
 }

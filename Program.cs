@@ -30,7 +30,7 @@ namespace BartenderBot
         {
             try
             {
-                await client.ConnectAsync();
+                await client.ConnectAsync().WaitAsync(stoppingToken);
                 await Task.Delay(Timeout.Infinite, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
