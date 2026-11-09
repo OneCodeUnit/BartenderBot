@@ -8,14 +8,12 @@ public sealed class BotOptions
 {
     public string Token { get; }
     public ulong GuildId { get; }
-    public ulong DwarfRoleId { get; }
     public IReadOnlySet<ulong> ChannelIds { get; }
 
-    private BotOptions(string token, ulong guildId, ulong roleId, HashSet<ulong> channels)
+    private BotOptions(string token, ulong guildId, HashSet<ulong> channels)
     {
         Token = token;
         GuildId = guildId;
-        DwarfRoleId = roleId;
         ChannelIds = channels;
     }
 
@@ -33,7 +31,7 @@ public sealed class BotOptions
         var guild = Id(Required("DISCORD_GUILD_ID"), "DISCORD_GUILD_ID");
         var channels = Required("DISCORD_CHANNEL_IDS").Split(',')
             .Select(value => Id(value.Trim(), "DISCORD_CHANNEL_IDS")).ToHashSet();
-        return new BotOptions(token, guild, role, channels);
+        return new BotOptions(token, guild, channels);
     }
 
     public bool Allows(ulong? guildId, ulong channelId) => GuildId == guildId && ChannelIds.Contains(channelId);

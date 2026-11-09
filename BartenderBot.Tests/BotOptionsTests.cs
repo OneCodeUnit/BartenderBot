@@ -17,7 +17,6 @@ public class BotOptionsTests
         var options = BotOptions.FromEnvironment(key => Valid().GetValueOrDefault(key));
         Assert.Equal("test-secret", options.Token);
         Assert.Equal(123UL, options.GuildId);
-        Assert.Equal(456UL, options.DwarfRoleId);
         Assert.Equal(2, options.ChannelIds.Count);
         Assert.Contains(987UL, options.ChannelIds);
     }

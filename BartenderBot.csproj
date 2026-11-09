@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="BartenderBot.Tests/**/*.cs" />
-    <PackageReference Include="DSharpPlus.Commands" Version="*-*" />
-    <PackageReference Include="DotNetEnv" Version="*" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="*" />
+    <PackageReference Include="DSharpPlus.Commands" Version="5.0.0-nightly-02615" />
+    <PackageReference Include="DotNetEnv" Version="3.2.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
   </ItemGroup>
 </Project>
