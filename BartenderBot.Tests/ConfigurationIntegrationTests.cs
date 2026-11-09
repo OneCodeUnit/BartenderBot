@@ -13,7 +13,6 @@ public class ConfigurationIntegrationTests
             # Example server configuration
             DISCORD_TOKEN=test-token
             DISCORD_GUILD_ID=123
-            DISCORD_DWARF_ROLE_ID=456
             DISCORD_CHANNEL_IDS=789,987
             """, Env.NoEnvVars()).ToDictionary(pair => pair.Key, pair => pair.Value);
         var options = BotOptions.FromEnvironment(key => values.GetValueOrDefault(key));
@@ -29,7 +28,6 @@ public class ConfigurationIntegrationTests
         {
             "DISCORD_TOKEN" => "test-token",
             "DISCORD_GUILD_ID" => "123",
-            "DISCORD_DWARF_ROLE_ID" => "456",
             "DISCORD_CHANNEL_IDS" => "789",
             _ => null
         });

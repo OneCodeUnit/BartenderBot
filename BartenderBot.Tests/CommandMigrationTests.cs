@@ -18,7 +18,6 @@ public class CommandMigrationTests
     {
         "DISCORD_TOKEN" => "test-token",
         "DISCORD_GUILD_ID" => "123",
-        "DISCORD_DWARF_ROLE_ID" => "456",
         "DISCORD_CHANNEL_IDS" => "789",
         _ => null
     });

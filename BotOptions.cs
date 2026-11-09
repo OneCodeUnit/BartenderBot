@@ -31,7 +31,6 @@ public sealed class BotOptions
 
         var token = Required("DISCORD_TOKEN");
         var guild = Id(Required("DISCORD_GUILD_ID"), "DISCORD_GUILD_ID");
-        var role = Id(Required("DISCORD_DWARF_ROLE_ID"), "DISCORD_DWARF_ROLE_ID");
         var channels = Required("DISCORD_CHANNEL_IDS").Split(',')
             .Select(value => Id(value.Trim(), "DISCORD_CHANNEL_IDS")).ToHashSet();
         return new BotOptions(token, guild, role, channels);

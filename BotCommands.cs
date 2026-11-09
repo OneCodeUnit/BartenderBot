@@ -30,20 +30,4 @@ public sealed class BotCommands(BotOptions options, DrinkService drinks)
     [Command("налей_мне_особого"), Description("Заказать тот самый напиток для себя!")]
     public ValueTask BeerCommandSpecialMe(SlashCommandContext ctx) =>
         ctx.RespondAsync(CommandResponses.Drink(drinks.Order(ctx.User.Mention, DrinkAudience.Self, special: true), ctx.User.Id));
-
-    [Command("позови"), Description("Позвать всех дворфов в шахту")]
-    public async ValueTask CallCommandAll(SlashCommandContext ctx)
-    {
-        if (ctx.Guild is null || !ctx.Guild.Roles.TryGetValue(options.DwarfRoleId, out var role))
-        {
-            await ctx.RespondAsync("Настроенная роль не найдена. Проверьте DISCORD_DWARF_ROLE_ID.", true);
-            return;
-        }
-        await ctx.RespondAsync(CommandResponses.CallRole(role.Id));
-    }
-
-    [Command("позови_этого"), Description("Позвать определённого дворфа в шахту")]
-    public ValueTask CallCommandTarget(SlashCommandContext ctx,
-        [Parameter("дворф"), Description("которого позвать")] DiscordUser target) =>
-        ctx.RespondAsync(CommandResponses.Drink($"{target.Mention}, пора в шахту!", target.Id));
 }

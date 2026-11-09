@@ -8,7 +8,6 @@ public class BotOptionsTests
     {
         ["DISCORD_TOKEN"] = "test-secret",
         ["DISCORD_GUILD_ID"] = "123",
-        ["DISCORD_DWARF_ROLE_ID"] = "456",
         ["DISCORD_CHANNEL_IDS"] = "789, 987,789"
     };
 
@@ -26,7 +25,6 @@ public class BotOptionsTests
     [Theory]
     [InlineData("DISCORD_TOKEN")]
     [InlineData("DISCORD_GUILD_ID")]
-    [InlineData("DISCORD_DWARF_ROLE_ID")]
     [InlineData("DISCORD_CHANNEL_IDS")]
     public void RejectsMissingAndBlankSettings(string key)
     {
@@ -49,7 +47,7 @@ public class BotOptionsTests
     [InlineData("18446744073709551616")]
     public void RejectsInvalidIds(string value)
     {
-        foreach (var key in new[] { "DISCORD_GUILD_ID", "DISCORD_DWARF_ROLE_ID", "DISCORD_CHANNEL_IDS" })
+        foreach (var key in new[] { "DISCORD_GUILD_ID", "DISCORD_CHANNEL_IDS" })
         {
             var values = Valid();
             values[key] = value;
