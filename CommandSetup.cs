@@ -1,3 +1,4 @@
+using DSharpPlus;
 using DSharpPlus.Commands;
 using DSharpPlus.Commands.Processors.SlashCommands;
 using DSharpPlus.Extensions;
@@ -12,7 +13,19 @@ public static class CommandSetup
 {
     public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
     {
-        services.AddDiscordClient(options.Token, SlashCommandProcessor.RequiredIntents);
+        var intents = SlashCommandProcessor.RequiredIntents;
+        if (options.WorkshopChannelId.HasValue)
+            intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
+        services.AddDiscordClient(options.Token, intents);
+        if (options.WorkshopChannelId.HasValue)
+        {
+            services.AddSingleton(_ => new WorkshopPreviews(
+                new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+                {
+                    MaxResponseContentBufferSize = 1024 * 1024
+                }));
+            services.ConfigureEventHandlers(events => events.AddEventHandlers<WorkshopMessageHandler>());
+        }
         services.AddSingleton<GatewayClient>();
         services.Replace(ServiceDescriptor.Singleton<IGatewayClient>(provider =>
             new SafeGatewayClient(() => provider.GetRequiredService<GatewayClient>())));

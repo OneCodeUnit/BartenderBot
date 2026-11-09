@@ -9,6 +9,7 @@ public sealed class BotOptions
     public string Token { get; }
     public ulong GuildId { get; }
     public IReadOnlySet<ulong> ChannelIds { get; }
+    public ulong? WorkshopChannelId { get; private init; }
 
     private BotOptions(string token, ulong guildId, HashSet<ulong> channels)
     {
@@ -31,7 +32,12 @@ public sealed class BotOptions
         var guild = Id(Required("DISCORD_GUILD_ID"), "DISCORD_GUILD_ID");
         var channels = Required("DISCORD_CHANNEL_IDS").Split(',')
             .Select(value => Id(value.Trim(), "DISCORD_CHANNEL_IDS")).ToHashSet();
-        return new BotOptions(token, guild, channels);
+        var workshop = read("DISCORD_WORKSHOP_CHANNEL_ID");
+        return new BotOptions(token, guild, channels)
+        {
+            WorkshopChannelId = string.IsNullOrWhiteSpace(workshop) ? null
+                : Id(workshop.Trim(), "DISCORD_WORKSHOP_CHANNEL_ID")
+        };
     }
 
     public bool Allows(ulong? guildId, ulong channelId) => GuildId == guildId && ChannelIds.Contains(channelId);

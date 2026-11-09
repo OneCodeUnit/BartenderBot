@@ -15,6 +15,14 @@
 
 Команды регистрируются только для `DISCORD_GUILD_ID`. Если прежняя версия уже создала глобальные команды, однократно удалите их через Discord API управления application commands, чтобы избежать дубликатов. Бот не удаляет их автоматически.
 
+## Превью Steam Workshop
+
+Впишите ID одного текстового канала сервера в `DISCORD_WORKSHOP_CHANNEL_ID` в `.env`. Пустое значение отключает превью. Этот канал настраивается независимо от каналов для команд.
+
+В Discord Developer Portal откройте приложение → **Bot** → **Privileged Gateway Intents** и включите **Message Content Intent**. В выбранном канале боту нужны права **View Channel**, **Read Message History**, **Send Messages** и **Attach Files**. Перезапустите бота после изменения настроек.
+
+Для каждой уникальной ссылки вида `https://steamcommunity.com/sharedfiles/filedetails/?id=2914375951` в новом сообщении пользователя бот отправляет картинку ответом без упоминания автора. Дополнительные параметры ссылки игнорируются. Бот пропускает работы без доступного превью и изображения больше 10 МиБ. Для поиска картинки он передаёт числовой ID в [Steam Web API](https://partner.steamgames.com/doc/webapi/ISteamRemoteStorage#GetPublishedFileDetails).
+
 ## Локальный запуск и тесты
 
 Нужен .NET SDK 10.
@@ -101,10 +109,10 @@ docker compose up -d --no-build
 - Чтение секретов и ID из отдельных файлов и статического инициализатора заменено единой проверяемой конфигурацией.
 - Повторяющаяся логика ответов вынесена в `DrinkService`, тексты и названия команд сохранены. `Random.Shared` безопасен при одновременных командах.
 - Глобальная регистрация заменена регистрацией на личном сервере; добавлены ограничения каналов и понятная ошибка отсутствующей роли.
-- Удалены ненужные прямые зависимости CommandsNext, Newtonsoft.Json, System.Net.Security и privileged Message Contents intent.
+- Удалены ненужные прямые зависимости CommandsNext, Newtonsoft.Json, System.Net.Security.
 - Добавлены host lifecycle, обработка ошибок команд, Docker, тесты и CI. NuGet-зависимости используют плавающие версии: `*-*` для DSharpPlus (включая nightly), `*` для остальных библиотек (последние стабильные). Lock-файлы не используются. Для получения обновлений локально выполняйте явный restore из примера выше; CI также отключает кеш стадии Docker-сборки, чтобы повторно проверять версии библиотек.
 - Проект переведён с .NET 9 на .NET 10 LTS: поддержка .NET 9 заканчивается 10 ноября 2026 года. Источник: [Microsoft](https://devblogs.microsoft.com/dotnet/dotnet-8-9-end-of-support/).
-- Миграция на [DSharpPlus.Commands](https://dsharpplus.github.io/DSharpPlus/articles/commands/introduction.html) выполнена. Включён только slash-процессор, текстовые команды и Message Contents intent не требуются. Упоминания пользователей и роли разрешаются явно; проверка сервера и каналов зарегистрирована как unconditional context check для всех команд. При обновлении nightly необходимо повторять тесты и проверку на Discord-сервере.
+- Миграция на [DSharpPlus.Commands](https://dsharpplus.github.io/DSharpPlus/articles/commands/introduction.html) выполнена. Включён только slash-процессор, для slash-команд чтение содержимого сообщений не требуется. Упоминания пользователей и роли разрешаются явно; проверка сервера и каналов зарегистрирована как unconditional context check для всех команд. При обновлении nightly необходимо повторять тесты и проверку на Discord-сервере.
 
 Следующие полезные изменения:
 
