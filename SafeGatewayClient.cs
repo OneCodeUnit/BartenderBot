@@ -4,11 +4,10 @@ using DSharpPlus.Net.Gateway;
 
 namespace BartenderBot;
 
-// DSharpPlus currently cannot disconnect a gateway which has never been started.
-// The REST login can fail before ConnectAsync is called on the gateway.
+/// <summary>Откладывает создание транспорта, чтобы отключение после сбоя REST-входа не затрагивало незапущенный gateway.</summary>
 public sealed class SafeGatewayClient(Func<IGatewayClient> factory) : IGatewayClient
 {
-    // Defer the underlying transport too: its Dispose also assumes a socket exists.
+    // Dispose транспорта DSharpPlus тоже предполагает наличие сокета, поэтому откладываем само создание.
     private readonly Lazy<IGatewayClient> inner = new(factory);
 
     public bool IsConnected => inner.IsValueCreated && inner.Value.IsConnected;

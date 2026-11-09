@@ -9,17 +9,20 @@ using Microsoft.Extensions.Logging;
 
 namespace BartenderBot;
 
+/// <summary>Регистрирует Discord-клиент, обработчики событий, slash-команды и общую проверку доступа.</summary>
 public static class CommandSetup
 {
     public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
     {
         var intents = SlashCommandProcessor.RequiredIntents;
+        // Доступ к содержимому сообщений нужен только для включённых превью Workshop.
         if (options.WorkshopChannelIds.Count > 0)
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
         services.AddDiscordClient(options.Token, intents);
         if (options.WorkshopChannelIds.Count > 0)
         {
             services.AddSingleton(provider => new WorkshopPreviews(
+                // Редирект не должен обходить проверку разрешённых адресов изображений.
                 new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
                 {
                     MaxResponseContentBufferSize = 1024 * 1024
@@ -53,6 +56,7 @@ public static class CommandSetup
             };
         }, new CommandsConfiguration
         {
+            // Команды регистрируются на одном сервере, без глобальной регистрации.
             DebugGuildId = options.GuildId,
             RegisterDefaultCommandProcessors = false,
             UseDefaultCommandErrorHandler = false

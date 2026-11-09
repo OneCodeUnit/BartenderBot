@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging;
 
 namespace BartenderBot;
 
+/// <summary>Получает метаданные Workshop и скачивает проверенные изображения во временные файлы для одного ответа.</summary>
+/// <remarks>Владеет переданным HttpClient и освобождает его при Dispose.</remarks>
 public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPreviews>? logger = null) : IDisposable
 {
     private const int MaxAttachments = 10;
@@ -14,6 +16,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
     [GeneratedRegex("""(?:^|[\s<(\["'«])https://steamcommunity\.com/sharedfiles/filedetails/\?id=([0-9]{1,20})(?=$|[&#\s>)\]"'»,!?]|\.(?=\s|$))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WorkshopLink();
 
+    /// <summary>Извлекает положительные ID из HTTPS-ссылок Workshop, сохраняя порядок и повторы.</summary>
     public static IEnumerable<ulong> FindIds(string? content)
     {
         foreach (Match match in WorkshopLink().Matches(content ?? ""))
@@ -22,9 +25,13 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
                 yield return id;
     }
 
+    /// <summary>Готовит до десяти вложений общим размером до 24 МиБ и вызывает отправку, если есть вложения или уведомление.</summary>
+    /// <remarks>Callback должен завершить чтение потоков до возврата: после него временные файлы удаляются.
+    /// Минутный тайм-аут ограничивает подготовку; callback отправки не получает токен отмены.</remarks>
     public async Task SendAsync(string? content, Func<IReadOnlyList<(string Name, Stream Stream)>, string?, Task> send,
         CancellationToken cancellation)
     {
+        // Одна лишняя ссылка нужна только для уведомления о превышении лимита.
         var ids = FindIds(content).Take(MaxAttachments + 1).ToArray();
         if (ids.Length == 0) return;
 
@@ -85,6 +92,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
 
     private async Task<Dictionary<ulong, Uri>> FetchDetailsAsync(ulong[] ids, CancellationToken token)
     {
+        // Метаданные повторяющихся ссылок запрашиваем один раз; порядок вложений задаёт исходный список.
         var unique = ids.Distinct().ToArray();
         var fields = new Dictionary<string, string> { ["itemcount"] = unique.Length.ToString(CultureInfo.InvariantCulture) };
         for (int i = 0; i < unique.Length; i++)
@@ -97,6 +105,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         var result = new Dictionary<ulong, Uri>();
         foreach (var item in items.EnumerateArray())
         {
+            // URL из внешнего API допускается только с HTTPS, стандартным портом и известным хостом CDN.
             if (item.TryGetProperty("result", out var status) && status.TryGetInt32(out var code) && code == 1
                 && item.TryGetProperty("publishedfileid", out var key) && ulong.TryParse(key.GetString(), out var id)
                 && item.TryGetProperty("preview_url", out var preview)
@@ -121,6 +130,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         using var source = await image.Content.ReadAsStreamAsync(token);
         var buffer = new byte[81920];
         var headerLength = await source.ReadAtLeastAsync(buffer.AsMemory(0, 12), 12, false, token);
+        // Определяем формат по сигнатуре файла, а не по имени URL или Content-Type сервера.
         var extension = ImageExtension(buffer.AsSpan(0, headerLength));
         if (extension is null)
             return null;
@@ -134,6 +144,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
             int count;
             while ((count = await source.ReadAsync(buffer, token)) > 0)
             {
+                // Проверяем фактический размер даже при отсутствующем или неверном Content-Length.
                 if (file.Position + count > MaxBytes)
                     return null;
                 await file.WriteAsync(buffer.AsMemory(0, count), token);

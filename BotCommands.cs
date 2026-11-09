@@ -5,6 +5,7 @@ using DSharpPlus.Entities;
 
 namespace BartenderBot;
 
+/// <summary>Slash-команды: передают заказ сервису напитков и разрешают упоминания участников заказа.</summary>
 public sealed class BotCommands(DrinkService drinks)
 {
     [Command("налей"), Description("Заказать случайный напиток для всех!")]

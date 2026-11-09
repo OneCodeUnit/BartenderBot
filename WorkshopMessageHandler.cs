@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BartenderBot;
 
+/// <summary>Отвечает превью на ссылки Workshop в разрешённых каналах и ограничивает число параллельных обработок.</summary>
 public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews previews,
     IHostApplicationLifetime lifetime, ILogger<WorkshopMessageHandler> logger) : IEventHandler<MessageCreatedEventArgs>
 {
@@ -16,6 +17,7 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
         if (e.Guild?.Id != options.GuildId || !options.WorkshopChannelIds.Contains(e.Channel.Id) || e.Author.IsBot)
             return;
 
+        // Не накапливаем очередь: при двух активных обработках новое сообщение пропускается.
         if (!WorkshopPreviews.FindIds(e.Message.Content).Any() || !Slots.Wait(0)) return;
 
         try

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 try
 {
+    // Переменные окружения развёртывания имеют приоритет над локальным .env.
     DotNetEnv.Env.NoClobber().Load();
     var options = BotOptions.FromEnvironment(Environment.GetEnvironmentVariable);
     var builder = Host.CreateApplicationBuilder(args);
@@ -24,6 +25,7 @@ catch (ConfigurationException ex)
 
 namespace BartenderBot
 {
+    /// <summary>Поддерживает подключение к Discord до остановки host и отключает клиент при завершении.</summary>
     internal sealed class BotWorker(DiscordClient client, ILogger<BotWorker> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -36,6 +38,7 @@ namespace BartenderBot
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             catch (Exception ex)
             {
+                // Ненулевой код позволяет среде запуска распознать сбой подключения.
                 Environment.ExitCode = 1;
                 logger.LogCritical(ex, "Discord connection failed. Check DISCORD_TOKEN and outbound HTTPS access to discord.com.");
                 throw;

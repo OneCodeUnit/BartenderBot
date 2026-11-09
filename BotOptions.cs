@@ -2,8 +2,10 @@ using System.Globalization;
 
 namespace BartenderBot;
 
+/// <summary>Ошибка настроек, которую можно показать пользователю до подключения к Discord.</summary>
 public sealed class ConfigurationException(string message) : Exception(message);
 
+/// <summary>Проверенные настройки подключения и независимые списки каналов команд и превью.</summary>
 public sealed class BotOptions
 {
     public string Token { get; }
@@ -18,6 +20,8 @@ public sealed class BotOptions
         ChannelIds = channels;
     }
 
+    /// <summary>Читает настройки через переданный источник; отклоняет пустые значения и некорректные ID.</summary>
+    /// <exception cref="ConfigurationException">Отсутствует обязательная настройка или ID не является положительным числом.</exception>
     public static BotOptions FromEnvironment(Func<string, string?> read)
     {
         string Required(string key) => string.IsNullOrWhiteSpace(read(key))
@@ -42,5 +46,6 @@ public sealed class BotOptions
         };
     }
 
+    /// <summary>Разрешает команды только в указанных каналах настроенного сервера; личные сообщения отклоняются.</summary>
     public bool Allows(ulong? guildId, ulong channelId) => GuildId == guildId && ChannelIds.Contains(channelId);
 }

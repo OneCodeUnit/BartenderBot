@@ -2,6 +2,7 @@ using DSharpPlus.Entities;
 
 namespace BartenderBot;
 
+/// <summary>Создаёт ответы с явным списком разрешённых упоминаний, исключая случайные массовые уведомления.</summary>
 public static class CommandResponses
 {
     public static DiscordMessageBuilder Drink(string content, params ulong[] userIds) =>
