@@ -5,7 +5,7 @@ using DSharpPlus.Entities;
 
 namespace BartenderBot;
 
-public sealed class BotCommands(BotOptions options, DrinkService drinks)
+public sealed class BotCommands(DrinkService drinks)
 {
     [Command("налей"), Description("Заказать случайный напиток для всех!")]
     public ValueTask BeerCommandAll(SlashCommandContext ctx) =>

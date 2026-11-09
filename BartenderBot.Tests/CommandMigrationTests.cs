@@ -46,7 +46,7 @@ public class CommandMigrationTests
         var expectedNames = new[]
         {
             "налей", "налей_этому", "налей_мне", "налей_этому_особого",
-            "налей_мне_особого", "позови", "позови_этого"
+            "налей_мне_особого"
         };
         var commands = typeof(BotCommands).GetMethods()
             .Where(method => method.IsDefined(typeof(CommandAttribute)))
@@ -58,7 +58,7 @@ public class CommandMigrationTests
             Assert.Empty(command.Subcommands);
         });
         var userCommands = commands.Where(command => command.Parameters.Count > 0).ToArray();
-        Assert.Equal(3, userCommands.Length);
+        Assert.Equal(2, userCommands.Length);
         Assert.All(userCommands, command =>
         {
             var parameter = Assert.Single(command.Parameters);

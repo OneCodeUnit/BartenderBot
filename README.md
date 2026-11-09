@@ -23,11 +23,11 @@
 Copy-Item .env.example .env
 # Заполните .env перед запуском.
 dotnet restore BartenderBot.sln --force-evaluate --no-http-cache
-dotnet test BartenderBot.sln -c Release
+dotnet test --solution BartenderBot.sln -c Release
 dotnet run --project BartenderBot.csproj
 ```
 
-Тесты не требуют токена и сети Discord. Они проверяют обязательные параметры, некорректные ID и списки каналов, ограничения доступа, все напитки и варианты ответов. Сетевую регистрацию команд и реальные права Discord нужно отдельно проверить на сервере.
+Тесты используют xUnit.net v3 и Microsoft Testing Platform; версии тестовых пакетов плавающие. Запуск `dotnet test` настроен через `global.json`. В CI отчёт TRX создаётся флагом `--report-trx`. Тесты не требуют токена и сети Discord. Они проверяют обязательные параметры, некорректные ID и списки каналов, ограничения доступа, все напитки и варианты ответов. Сетевую регистрацию команд и реальные права Discord нужно отдельно проверить на сервере.
 
 ## Docker
 

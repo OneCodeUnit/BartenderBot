@@ -34,7 +34,7 @@ public class ConfigurationIntegrationTests
         using var services = new ServiceCollection().AddSingleton(options)
             .AddSingleton<DrinkService>().BuildServiceProvider();
         Assert.NotNull(ActivatorUtilities.CreateInstance<BotCommands>(services));
-        Assert.Equal(7, typeof(BotCommands).GetMethods()
+        Assert.Equal(5, typeof(BotCommands).GetMethods()
             .Count(method => Attribute.IsDefined(method, typeof(DSharpPlus.Commands.CommandAttribute))));
     }
 }
