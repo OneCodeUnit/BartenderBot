@@ -14,10 +14,10 @@ public static class CommandSetup
     public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
     {
         var intents = SlashCommandProcessor.RequiredIntents;
-        if (options.WorkshopChannelId.HasValue)
+        if (options.WorkshopChannelIds.Count > 0)
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
         services.AddDiscordClient(options.Token, intents);
-        if (options.WorkshopChannelId.HasValue)
+        if (options.WorkshopChannelIds.Count > 0)
         {
             services.AddSingleton(provider => new WorkshopPreviews(
                 new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })

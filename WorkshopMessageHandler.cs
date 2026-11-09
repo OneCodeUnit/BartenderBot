@@ -11,7 +11,7 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
 {
     public async Task HandleEventAsync(DiscordClient client, MessageCreatedEventArgs e)
     {
-        if (e.Guild?.Id != options.GuildId || e.Channel.Id != options.WorkshopChannelId || e.Author.IsBot)
+        if (e.Guild?.Id != options.GuildId || !options.WorkshopChannelIds.Contains(e.Channel.Id) || e.Author.IsBot)
             return;
 
         try

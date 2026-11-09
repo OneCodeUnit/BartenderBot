@@ -17,9 +17,9 @@
 
 ## Превью Steam Workshop
 
-Впишите ID одного текстового канала сервера в `DISCORD_WORKSHOP_CHANNEL_ID` в `.env`. Пустое значение отключает превью. Этот канал настраивается независимо от каналов для команд.
+Впишите ID текстовых каналов сервера через запятую в `DISCORD_WORKSHOP_CHANNEL_ID` в `.env`. Пустое значение отключает превью. Эти каналы настраиваются независимо от каналов для команд.
 
-В Discord Developer Portal откройте приложение → **Bot** → **Privileged Gateway Intents** и включите **Message Content Intent**. В выбранном канале боту нужны права **View Channel**, **Read Message History**, **Send Messages** и **Attach Files**. Перезапустите бота после изменения настроек.
+В Discord Developer Portal откройте приложение → **Bot** → **Privileged Gateway Intents** и включите **Message Content Intent**. В каждом выбранном канале боту нужны права **View Channel**, **Read Message History**, **Send Messages** и **Attach Files**. Перезапустите бота после изменения настроек.
 
 Если в сообщении есть ссылки вида `https://steamcommunity.com/sharedfiles/filedetails/?id=2914375951`, бот прикрепляет доступные превью в порядке ссылок к одному ответу без упоминания автора. Если ссылок больше десяти, бот обрабатывает первые десять и сообщает об ограничении в том же ответе. Дополнительные параметры ссылки игнорируются. Бот пропускает работы без доступного превью и изображения больше 10 МиБ. Для поиска картинки он передаёт числовой ID в [Steam Web API](https://partner.steamgames.com/doc/webapi/ISteamRemoteStorage#GetPublishedFileDetails).
 

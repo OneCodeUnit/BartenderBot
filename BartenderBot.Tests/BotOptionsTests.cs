@@ -22,6 +22,20 @@ public class BotOptionsTests
     }
 
     [Theory]
+    [InlineData("321", 1)]
+    [InlineData("321, 654,321", 2)]
+    [InlineData("", 0)]
+    public void ParsesWorkshopChannels(string setting, int count)
+    {
+        var values = Valid();
+        values["DISCORD_WORKSHOP_CHANNEL_ID"] = setting;
+        var channels = BotOptions.FromEnvironment(values.GetValueOrDefault).WorkshopChannelIds;
+        Assert.Equal(count, channels.Count);
+        if (count > 0) Assert.Contains(321UL, channels);
+        if (count > 1) Assert.Contains(654UL, channels);
+    }
+
+    [Theory]
     [InlineData("DISCORD_TOKEN")]
     [InlineData("DISCORD_GUILD_ID")]
     [InlineData("DISCORD_CHANNEL_IDS")]

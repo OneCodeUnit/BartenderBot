@@ -9,7 +9,7 @@ public sealed class BotOptions
     public string Token { get; }
     public ulong GuildId { get; }
     public IReadOnlySet<ulong> ChannelIds { get; }
-    public ulong? WorkshopChannelId { get; private init; }
+    public IReadOnlySet<ulong> WorkshopChannelIds { get; private init; } = new HashSet<ulong>();
 
     private BotOptions(string token, ulong guildId, HashSet<ulong> channels)
     {
@@ -28,15 +28,17 @@ public sealed class BotOptions
             ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id != 0
                 ? id : throw new ConfigurationException($"{key} должен содержать положительный Discord ID.");
 
+        static HashSet<ulong> Ids(string value, string key) =>
+            value.Split(',').Select(part => Id(part.Trim(), key)).ToHashSet();
+
         var token = Required("DISCORD_TOKEN");
         var guild = Id(Required("DISCORD_GUILD_ID"), "DISCORD_GUILD_ID");
-        var channels = Required("DISCORD_CHANNEL_IDS").Split(',')
-            .Select(value => Id(value.Trim(), "DISCORD_CHANNEL_IDS")).ToHashSet();
+        var channels = Ids(Required("DISCORD_CHANNEL_IDS"), "DISCORD_CHANNEL_IDS");
         var workshop = read("DISCORD_WORKSHOP_CHANNEL_ID");
         return new BotOptions(token, guild, channels)
         {
-            WorkshopChannelId = string.IsNullOrWhiteSpace(workshop) ? null
-                : Id(workshop.Trim(), "DISCORD_WORKSHOP_CHANNEL_ID")
+            WorkshopChannelIds = string.IsNullOrWhiteSpace(workshop) ? new HashSet<ulong>()
+                : Ids(workshop, "DISCORD_WORKSHOP_CHANNEL_ID")
         };
     }
 
