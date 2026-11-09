@@ -7,3 +7,4 @@
 !CommandResponses.cs
 !ConfiguredChannelCheck.cs
 !CommandSetup.cs
+!SafeGatewayClient.cs

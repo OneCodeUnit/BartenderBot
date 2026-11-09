@@ -2,6 +2,7 @@ using BartenderBot;
 using DSharpPlus;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 try
 {
@@ -23,7 +24,7 @@ catch (ConfigurationException ex)
 
 namespace BartenderBot
 {
-    internal sealed class BotWorker(DiscordClient client) : BackgroundService
+    internal sealed class BotWorker(DiscordClient client, ILogger<BotWorker> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -33,14 +34,23 @@ namespace BartenderBot
                 await Task.Delay(Timeout.Infinite, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-            catch (Exception)
+            catch (Exception ex)
             {
                 Environment.ExitCode = 1;
+                logger.LogCritical(ex, "Discord connection failed. Check DISCORD_TOKEN and outbound HTTPS access to discord.com.");
                 throw;
             }
             finally
             {
-                await client.DisconnectAsync();
+                try
+                {
+                    await client.DisconnectAsync();
+                }
+                catch (Exception ex)
+                {
+                    Environment.ExitCode = 1;
+                    logger.LogError(ex, "Discord shutdown failed.");
+                }
             }
         }
     }

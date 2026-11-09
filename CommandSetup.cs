@@ -1,7 +1,9 @@
 using DSharpPlus.Commands;
 using DSharpPlus.Commands.Processors.SlashCommands;
 using DSharpPlus.Extensions;
+using DSharpPlus.Net.Gateway;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace BartenderBot;
@@ -11,6 +13,9 @@ public static class CommandSetup
     public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
     {
         services.AddDiscordClient(options.Token, SlashCommandProcessor.RequiredIntents);
+        services.AddSingleton<GatewayClient>();
+        services.Replace(ServiceDescriptor.Singleton<IGatewayClient>(provider =>
+            new SafeGatewayClient(() => provider.GetRequiredService<GatewayClient>())));
         services.AddCommandsExtension((provider, extension) =>
         {
             extension.AddCommands([typeof(BotCommands)]);

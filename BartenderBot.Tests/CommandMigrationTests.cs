@@ -4,10 +4,7 @@ using DSharpPlus.Commands.ContextChecks;
 using DSharpPlus.Commands.Processors.SlashCommands;
 using DSharpPlus.Commands.Trees;
 using DSharpPlus.Entities;
-using DSharpPlus.Net.Abstractions;
-using DSharpPlus.Net.Gateway;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace BartenderBot.Tests;
@@ -28,7 +25,6 @@ public class CommandMigrationTests
         var options = Options();
         var registrations = new ServiceCollection().AddLogging().AddSingleton(options)
             .AddSingleton<DrinkService>().AddBotCommands(options);
-        registrations.Replace(ServiceDescriptor.Singleton<IGatewayClient, OfflineGatewayClient>());
         using var services = registrations.BuildServiceProvider();
         var extension = services.GetRequiredService<CommandsExtension>();
         Assert.Equal(options.GuildId, extension.DebugGuildId);
@@ -86,19 +82,4 @@ public class CommandMigrationTests
         Assert.Equal(456UL, Assert.IsType<RoleMention>(Assert.Single(response.Mentions)).Id);
     }
 
-    // Keep registration tests offline and allow disposal before any gateway connection exists.
-    private sealed class OfflineGatewayClient : IGatewayClient
-    {
-        public bool IsConnected => false;
-        public TimeSpan Ping => TimeSpan.Zero;
-        public int ShardId => 0;
-        public Task DisconnectAsync() => Task.CompletedTask;
-        public Task<GatewayConnectionFrame> ConnectAsync(string url, DiscordActivity? activity,
-            DiscordUserStatus? status, DateTimeOffset? idleSince, ShardInfo? shardInfo) =>
-            throw new InvalidOperationException("Registration tests must not connect to Discord.");
-        public Task<GatewayConnectionFrame> ReconnectAsync() =>
-            throw new InvalidOperationException("Registration tests must not reconnect to Discord.");
-        public Task WriteAsync(byte[] data) =>
-            throw new InvalidOperationException("Registration tests must not write to Discord.");
-    }
 }
