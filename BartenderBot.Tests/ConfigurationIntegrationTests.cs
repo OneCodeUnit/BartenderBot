@@ -31,7 +31,7 @@ public class ConfigurationIntegrationTests
             "DISCORD_CHANNEL_IDS" => "789",
             _ => null
         });
-        using var services = new ServiceCollection().AddSingleton(options)
+        using var services = new ServiceCollection().AddLogging().AddSingleton(options)
             .AddSingleton<DrinkService>().BuildServiceProvider();
         Assert.NotNull(ActivatorUtilities.CreateInstance<BotCommands>(services));
         Assert.Equal(5, typeof(BotCommands).GetMethods()

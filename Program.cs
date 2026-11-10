@@ -32,7 +32,9 @@ namespace BartenderBot
         {
             try
             {
+                logger.LogInformation("Connecting to Discord.");
                 await client.ConnectAsync().WaitAsync(stoppingToken);
+                logger.LogInformation("Discord connection started.");
                 await Task.Delay(Timeout.Infinite, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -47,7 +49,9 @@ namespace BartenderBot
             {
                 try
                 {
+                    logger.LogInformation("Disconnecting from Discord.");
                     await client.DisconnectAsync();
+                    logger.LogInformation("Discord disconnected.");
                 }
                 catch (Exception ex)
                 {

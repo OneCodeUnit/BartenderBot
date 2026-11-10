@@ -18,20 +18,41 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
             return;
 
         // Не накапливаем очередь: при двух активных обработках новое сообщение пропускается.
-        if (!WorkshopPreviews.FindIds(e.Message.Content).Any() || !Slots.Wait(0)) return;
+        if (!WorkshopPreviews.FindIds(e.Message.Content).Any()) return;
+        if (!Slots.Wait(0))
+        {
+            logger.LogWarning("Workshop message {MessageId} in channel {ChannelId} skipped: all processing slots are busy.",
+                e.Message.Id, e.Channel.Id);
+            return;
+        }
 
+        using var scope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["MessageId"] = e.Message.Id,
+            ["ChannelId"] = e.Channel.Id
+        });
         try
         {
-            await previews.SendAsync(e.Message.Content, (attachments, notice) =>
+            logger.LogInformation("Processing Workshop message {MessageId} in channel {ChannelId}.", e.Message.Id, e.Channel.Id);
+            await previews.SendAsync(e.Message.Content, async (attachments, notice) =>
             {
                 var reply = new DiscordMessageBuilder().WithReply(e.Message.Id, false, true);
                 if (notice is not null) reply.WithContent(notice);
                 foreach (var (name, stream) in attachments)
                     reply.AddFile(name, stream);
-                return e.Channel.SendMessageAsync(reply);
+                await e.Channel.SendMessageAsync(reply);
+                logger.LogInformation("Workshop reply sent for message {MessageId}: {AttachmentCount} attachments, notice {HasNotice}.",
+                    e.Message.Id, attachments.Count, notice is not null);
             }, lifetime.ApplicationStopping);
         }
-        catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            logger.LogInformation("Workshop processing cancelled for message {MessageId}: application is stopping.", e.Message.Id);
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("Workshop processing timed out for message {MessageId}.", e.Message.Id);
+        }
         catch (Exception ex)
         {
             logger.LogWarning("Workshop processing or Discord reply failed for {MessageId} ({ErrorType}, HTTP {Status}).", e.Message.Id, ex.GetType().Name, (ex as HttpRequestException)?.StatusCode);

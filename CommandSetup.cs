@@ -40,8 +40,12 @@ public static class CommandSetup
             extension.CommandErrored += async (_, e) =>
             {
                 var logger = provider.GetRequiredService<ILogger<BotCommands>>();
-                logger.LogError("Command {Command} failed ({ErrorType}).", e.Context.Command.Name,
-                    e.Exception.GetType().Name);
+                if (!options.Allows(e.Context.Guild?.Id, e.Context.Channel.Id))
+                    logger.LogWarning("Command {Command} denied in guild {GuildId}, channel {ChannelId}, for user {UserId}.",
+                        e.Context.Command.Name, e.Context.Guild?.Id, e.Context.Channel.Id, e.Context.User.Id);
+                else
+                    logger.LogError("Command {Command} failed in channel {ChannelId} for user {UserId} ({ErrorType}).",
+                        e.Context.Command.Name, e.Context.Channel.Id, e.Context.User.Id, e.Exception.GetType().Name);
                 try
                 {
                     if (e.Context is SlashCommandContext context)

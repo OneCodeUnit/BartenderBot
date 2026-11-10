@@ -34,6 +34,8 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         // Одна лишняя ссылка нужна только для уведомления о превышении лимита.
         var ids = FindIds(content).Take(MaxAttachments + 1).ToArray();
         if (ids.Length == 0) return;
+        logger?.LogDebug("Preparing Workshop previews for {LinkCount} selected links; link limit exceeded {LimitExceeded}.",
+            Math.Min(ids.Length, MaxAttachments), ids.Length > MaxAttachments);
 
         var attachments = new List<(string Name, Stream Stream)>();
         long remaining = 24L * 1024 * 1024;
@@ -51,7 +53,11 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
                 cancellation.ThrowIfCancellationRequested();
                 try
                 {
-                    if (!previews.TryGetValue(id, out var uri)) continue;
+                    if (!previews.TryGetValue(id, out var uri))
+                    {
+                        logger?.LogDebug("Workshop preview {WorkshopId} unavailable or its URL is not allowed.", id);
+                        continue;
+                    }
                     var attachment = await DownloadAsync(id, uri, files, cancellation);
                     if (attachment is { } item)
                     {
@@ -64,6 +70,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
                         {
                             await item.Stream.DisposeAsync();
                             skipped++;
+                            logger?.LogDebug("Workshop preview {WorkshopId} skipped: combined attachment budget exceeded.", id);
                         }
                     }
                 }
@@ -82,6 +89,8 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
             if (skipped > 0) notice = $"{notice} Пропущено из-за размера ответа: {skipped}.".Trim();
             if (attachments.Count > 0 || notice is not null)
                 await send(attachments, notice);
+            logger?.LogInformation("Workshop processing completed: {AttachmentCount} attachments, {TotalBytes} bytes, {BudgetSkippedCount} skipped by combined size, link limit exceeded {LimitExceeded}.",
+                attachments.Count, 24L * 1024 * 1024 - remaining, skipped, ids.Length > MaxAttachments);
         }
         finally
         {
@@ -94,6 +103,7 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
     {
         // Метаданные повторяющихся ссылок запрашиваем один раз; порядок вложений задаёт исходный список.
         var unique = ids.Distinct().ToArray();
+        logger?.LogDebug("Requesting Steam metadata for {WorkshopCount} unique items.", unique.Length);
         var fields = new Dictionary<string, string> { ["itemcount"] = unique.Length.ToString(CultureInfo.InvariantCulture) };
         for (int i = 0; i < unique.Length; i++)
             fields[$"publishedfileids[{i}]"] = unique[i].ToString(CultureInfo.InvariantCulture);
@@ -126,14 +136,20 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         using var image = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
         image.EnsureSuccessStatusCode();
         if (image.Content.Headers.ContentLength > MaxBytes)
+        {
+            logger?.LogDebug("Workshop preview {WorkshopId} skipped: declared size exceeds {MaxBytes} bytes.", id, MaxBytes);
             return null;
+        }
         using var source = await image.Content.ReadAsStreamAsync(token);
         var buffer = new byte[81920];
         var headerLength = await source.ReadAtLeastAsync(buffer.AsMemory(0, 12), 12, false, token);
         // Определяем формат по сигнатуре файла, а не по имени URL или Content-Type сервера.
         var extension = ImageExtension(buffer.AsSpan(0, headerLength));
         if (extension is null)
+        {
+            logger?.LogDebug("Workshop preview {WorkshopId} skipped: unsupported image signature.", id);
             return null;
+        }
 
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
@@ -146,7 +162,10 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
             {
                 // Проверяем фактический размер даже при отсутствующем или неверном Content-Length.
                 if (file.Position + count > MaxBytes)
+                {
+                    logger?.LogDebug("Workshop preview {WorkshopId} skipped: downloaded size exceeds {MaxBytes} bytes.", id, MaxBytes);
                     return null;
+                }
                 await file.WriteAsync(buffer.AsMemory(0, count), token);
             }
             file.Position = 0;
