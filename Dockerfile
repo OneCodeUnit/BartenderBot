@@ -8,5 +8,6 @@ RUN dotnet publish BartenderBot.csproj -c Release --no-restore -o /app/publish /
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
+RUN mkdir -p /app/data && chown "$APP_UID" /app/data
 USER $APP_UID
 ENTRYPOINT ["dotnet", "BartenderBot.dll"]

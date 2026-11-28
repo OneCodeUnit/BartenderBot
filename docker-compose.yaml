@@ -8,6 +8,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
     read_only: true
+    volumes:
+      - raffle-data:/app/data
     tmpfs:
       - /tmp
     cap_drop:
@@ -21,6 +23,9 @@ services:
         max-file: "3"
     networks:
       - proxy
+
+volumes:
+  raffle-data:
 
 networks:
   proxy:

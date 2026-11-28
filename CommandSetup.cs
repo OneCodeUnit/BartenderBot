@@ -30,6 +30,8 @@ public static class CommandSetup
             services.ConfigureEventHandlers(events => events.AddEventHandlers<WorkshopMessageHandler>());
         }
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(provider => new RaffleService(
+            Path.Combine("data", $"raffle-{options.GuildId}.json"), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<GatewayActivity>();
         var transport = services.Last(service => service.ServiceType == typeof(ITransportService));
         services.Replace(ServiceDescriptor.Describe(typeof(ITransportService), provider =>
@@ -43,7 +45,7 @@ public static class CommandSetup
             new SafeGatewayClient(() => provider.GetRequiredService<GatewayClient>())));
         services.AddCommandsExtension((provider, extension) =>
         {
-            extension.AddCommands([typeof(BotCommands)]);
+            extension.AddCommands([typeof(BotCommands), typeof(RaffleCommands)]);
             extension.AddProcessor(new SlashCommandProcessor());
             extension.AddCheck<ConfiguredChannelCheck>();
             extension.CommandErrored += async (_, e) =>
