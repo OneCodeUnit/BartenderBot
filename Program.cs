@@ -26,16 +26,28 @@ catch (ConfigurationException ex)
 namespace BartenderBot
 {
     /// <summary>Поддерживает подключение к Discord до остановки host и отключает клиент при завершении.</summary>
-    internal sealed class BotWorker(DiscordClient client, ILogger<BotWorker> logger) : BackgroundService
+    internal sealed class BotWorker(DiscordClient client, GatewayActivity activity, ILogger<BotWorker> logger) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             try
             {
                 logger.LogInformation("Connecting to Discord.");
-                await client.ConnectAsync().WaitAsync(stoppingToken);
-                logger.LogInformation("Discord connection started.");
-                await Task.Delay(Timeout.Infinite, stoppingToken);
+                try
+                {
+                    await client.ConnectAsync().WaitAsync(GatewayActivity.Timeout, stoppingToken);
+                    logger.LogInformation("Discord connection started.");
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested &&
+                    ex is HttpRequestException or OperationCanceledException or TimeoutException)
+                {
+                    logger.LogWarning(ex, "Discord login unavailable. Waiting for the gateway restart deadline.");
+                }
+                await activity.WaitForSilenceAsync(stoppingToken);
+                stoppingToken.ThrowIfCancellationRequested();
+                logger.LogCritical("No Discord gateway frames for {Timeout}. Restarting via the process supervisor.", GatewayActivity.Timeout);
+                // Зависший транспорт может заблокировать и DisconnectAsync. Compose запустит чистую сессию.
+                Environment.Exit(1);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             catch (Exception ex)

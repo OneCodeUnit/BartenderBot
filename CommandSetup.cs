@@ -29,6 +29,15 @@ public static class CommandSetup
                 }, provider.GetRequiredService<ILogger<WorkshopPreviews>>()));
             services.ConfigureEventHandlers(events => events.AddEventHandlers<WorkshopMessageHandler>());
         }
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<GatewayActivity>();
+        var transport = services.Last(service => service.ServiceType == typeof(ITransportService));
+        services.Replace(ServiceDescriptor.Describe(typeof(ITransportService), provider =>
+        {
+            var inner = transport.ImplementationFactory?.Invoke(provider)
+                ?? ActivatorUtilities.CreateInstance(provider, transport.ImplementationType!);
+            return new MonitoredTransport((ITransportService)inner, provider.GetRequiredService<GatewayActivity>());
+        }, transport.Lifetime));
         services.AddSingleton<GatewayClient>();
         services.Replace(ServiceDescriptor.Singleton<IGatewayClient>(provider =>
             new SafeGatewayClient(() => provider.GetRequiredService<GatewayClient>())));

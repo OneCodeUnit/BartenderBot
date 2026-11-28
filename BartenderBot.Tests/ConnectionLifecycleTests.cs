@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.WebSockets;
+using DSharpPlus.Net.Gateway.Compression;
 using System.Text;
 using DSharpPlus;
 using DSharpPlus.Entities;
@@ -72,6 +74,48 @@ public class ConnectionLifecycleTests
         var gateway = new SafeGatewayClient(() => inner);
         _ = gateway.ConnectAsync("wss://example.invalid");
         Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(gateway.DisconnectAsync));
+    }
+
+    [Fact]
+    public async Task GatewayWatchdogResetsDeadlineWhenAFrameArrives()
+    {
+        var clock = new ManualClock();
+        var activity = new GatewayActivity(clock);
+        clock.Elapsed = TimeSpan.FromMinutes(19);
+        var inner = new FrameTransport();
+        using var transport = new MonitoredTransport(inner, activity);
+        inner.Frame = new TransportFrame(new byte[] { 1 }, WebSocketMessageType.Binary);
+        await transport.ReadAsync();
+        clock.Elapsed = TimeSpan.FromMinutes(21);
+
+        using var shutdown = new CancellationTokenSource();
+        var waiting = activity.WaitForSilenceAsync(shutdown.Token);
+        Assert.False(waiting.IsCompleted);
+        shutdown.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+
+        inner.Frame = new TransportFrame(1006, WebSocketMessageType.Close);
+        await transport.ReadAsync();
+        clock.Elapsed = TimeSpan.FromMinutes(39);
+        Assert.True(activity.WaitForSilenceAsync(CancellationToken.None).IsCompletedSuccessfully);
+    }
+
+    private sealed class FrameTransport : ITransportService
+    {
+        public TransportFrame Frame { get; set; }
+        public ValueTask<TransportFrame> ReadAsync() => ValueTask.FromResult(Frame);
+        public void Initialize(string loggerName, IPayloadDecompressor decompressor) => throw new NotSupportedException();
+        public ValueTask ConnectAsync(string url) => throw new NotSupportedException();
+        public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus) => throw new NotSupportedException();
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType) => throw new NotSupportedException();
+        public void Dispose() { }
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Elapsed.Ticks;
     }
 
     private sealed class UnauthorizedHandler : HttpMessageHandler
