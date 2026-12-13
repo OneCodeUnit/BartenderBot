@@ -1,11 +1,14 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:latest AS build
 WORKDIR /src
 COPY BartenderBot.csproj ./
-RUN dotnet restore BartenderBot.csproj --force-evaluate --no-http-cache
+# CI обновляет слой restore при изменении версий плавающих зависимостей.
+ARG NUGET_PACKAGES_HASH
+RUN dotnet restore BartenderBot.csproj -r linux-x64 -p:ContinuousIntegrationBuild=true
 COPY *.cs ./
-RUN dotnet publish BartenderBot.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
+RUN dotnet publish BartenderBot.csproj -c Release -r linux-x64 --self-contained false \
+    --no-restore -p:ContinuousIntegrationBuild=true -p:UseAppHost=false -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS final
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
 RUN mkdir -p /app/data && chown "$APP_UID" /app/data

@@ -85,7 +85,7 @@ public class ConnectionLifecycleTests
         var inner = new FrameTransport();
         using var transport = new MonitoredTransport(inner, activity);
         inner.Frame = new TransportFrame(new byte[] { 1 }, WebSocketMessageType.Binary);
-        await transport.ReadAsync();
+        await transport.ReadAsync(TestContext.Current.CancellationToken);
         clock.Elapsed = TimeSpan.FromMinutes(21);
 
         using var shutdown = new CancellationTokenSource();
@@ -95,7 +95,7 @@ public class ConnectionLifecycleTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
 
         inner.Frame = new TransportFrame(1006, WebSocketMessageType.Close);
-        await transport.ReadAsync();
+        await transport.ReadAsync(TestContext.Current.CancellationToken);
         clock.Elapsed = TimeSpan.FromMinutes(39);
         Assert.True(activity.WaitForSilenceAsync(CancellationToken.None).IsCompletedSuccessfully);
     }
@@ -103,10 +103,10 @@ public class ConnectionLifecycleTests
     private sealed class FrameTransport : ITransportService
     {
         public TransportFrame Frame { get; set; }
-        public ValueTask<TransportFrame> ReadAsync() => ValueTask.FromResult(Frame);
+        public ValueTask<TransportFrame> ReadAsync(CancellationToken cancellationToken) => ValueTask.FromResult(Frame);
         public void Initialize(string loggerName, IPayloadDecompressor decompressor) => throw new NotSupportedException();
-        public ValueTask ConnectAsync(string url) => throw new NotSupportedException();
-        public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus) => throw new NotSupportedException();
+        public ValueTask ConnectAsync(string url, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask WriteAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType) => throw new NotSupportedException();
         public void Dispose() { }
     }

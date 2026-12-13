@@ -1,5 +1,6 @@
 services:
   bartenderbot:
+    platform: linux/amd64
     image: ${BARTENDERBOT_IMAGE:-ghcr.io/onecodeunit/bartenderbot:latest}
     build: .
     env_file:

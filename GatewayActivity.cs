@@ -29,11 +29,11 @@ internal sealed class MonitoredTransport(ITransportService inner, GatewayActivit
     public void Initialize(string loggerName, IPayloadDecompressor decompressor) =>
         inner.Initialize(loggerName, decompressor);
 
-    public ValueTask ConnectAsync(string url) => inner.ConnectAsync(url);
+    public ValueTask ConnectAsync(string url, CancellationToken cancellationToken) => inner.ConnectAsync(url, cancellationToken);
 
-    public async ValueTask<TransportFrame> ReadAsync()
+    public async ValueTask<TransportFrame> ReadAsync(CancellationToken cancellationToken)
     {
-        var frame = await inner.ReadAsync();
+        var frame = await inner.ReadAsync(cancellationToken);
         if (frame.TryGetMessage(out _)) activity.RecordFrame();
         return frame;
     }
@@ -41,6 +41,6 @@ internal sealed class MonitoredTransport(ITransportService inner, GatewayActivit
     public ValueTask WriteAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType) =>
         inner.WriteAsync(payload, messageType);
 
-    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus) => inner.DisconnectAsync(closeStatus);
+    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus, CancellationToken cancellationToken) => inner.DisconnectAsync(closeStatus, cancellationToken);
     public void Dispose() => inner.Dispose();
 }
