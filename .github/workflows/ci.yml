@@ -1,104 +1,30 @@
-name: Test, build and publish
-
+name: CI
 on:
-  pull_request:
   push:
-    branches: [master, main]
-    tags: ['v*']
+  pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.packages.outputs.hash }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '11.0.x'
-      - run: dotnet restore BartenderBot.sln -p:ContinuousIntegrationBuild=true
-      - id: packages
-        name: Hash resolved application dependencies for Docker restore
-        run: |
-          hash=$(jq -r '.libraries | keys[]' obj/project.assets.json | sha256sum)
-          echo "hash=${hash%% *}" >> "$GITHUB_OUTPUT"
-      - run: dotnet build BartenderBot.sln -c Release --no-restore --warnaserror -p:ContinuousIntegrationBuild=true
-      - run: dotnet test BartenderBot.sln -c Release --no-build --logger trx --results-directory TestResults
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: test-results
-          path: TestResults/*.trx
-          if-no-files-found: ignore
+  verify:
+    uses: OneCodeUnit/GitHubActions/.github/workflows/dotnet-bot.yml@422766470a71a20bfce81ff82070ac128979672d # v1.0.0
+    with:
+      target: BartenderBot.sln
+      project: BartenderBot.csproj
+      strict: true
 
-  docker:
-    needs: test
-    runs-on: ubuntu-latest
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
       packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - name: Image name
-        id: image
-        env:
-          REPOSITORY: ${{ github.repository }}
-        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/metadata-action@v6
-        id: meta
-        with:
-          images: ${{ steps.image.outputs.name }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=sha
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          build-args: NUGET_PACKAGES_HASH=${{ needs.test.outputs.packages }}
-          pull: true
-          load: true
-          tags: bartenderbot:ci
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Check container user, raffle storage and startup
-        run: |
-          docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true --mount type=volume,target=/app/data \
-            --entrypoint /bin/sh bartenderbot:ci -ec '
-              test "$(id -u)" -ne 0
-              touch /app/data/write-check
-              status=0
-              output=$(timeout 10s dotnet BartenderBot.dll 2>&1) || status=$?
-              echo "$output"
-              test "$status" -eq 1
-              echo "$output" | grep -q DISCORD_TOKEN
-            '
-      - uses: docker/login-action@v4
-        if: github.event_name != 'pull_request'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish the checked image
-        if: github.event_name != 'pull_request'
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          while IFS= read -r tag; do
-            docker tag bartenderbot:ci "$tag"
-            docker push "$tag"
-          done <<< "$TAGS"
+    uses: OneCodeUnit/GitHubActions/.github/workflows/docker-publish.yml@422766470a71a20bfce81ff82070ac128979672d # v1.0.0

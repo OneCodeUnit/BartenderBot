@@ -1,3 +1,6 @@
 **
 !BartenderBot.csproj
 !*.cs
+
+!.ci-publish/
+!.ci-publish/**

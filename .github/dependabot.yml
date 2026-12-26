@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      shared-workflows:
+        patterns:
+          - "OneCodeUnit/GitHubActions"
+          - "OneCodeUnit/GitHubActions/.github/workflows/*"
