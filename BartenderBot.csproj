@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <!-- Файлы розыгрышей и JSON вложенного тестового проекта не входят в публикацию. -->
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BartenderBot.Tests" />
+    <Compile Remove="BartenderBot.Tests/**/*.cs" />
+    <PackageReference Include="DSharpPlus.Commands" Version="5.0.0-nightly-*" />
+    <PackageReference Include="DotNetEnv" Version="3.*" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.*" />
+  </ItemGroup>
+</Project>
