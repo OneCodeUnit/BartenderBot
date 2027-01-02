@@ -44,7 +44,7 @@ namespace BartenderBot
                 }
                 await activity.WaitForSilenceAsync(stoppingToken);
                 stoppingToken.ThrowIfCancellationRequested();
-                logger.LogCritical("No Discord gateway frames for {Timeout}. Restarting via the process supervisor.", GatewayActivity.Timeout);
+                logger.LogCritical("No Discord gateway frames for {Silence}. Restarting via the process supervisor.", activity.Silence);
                 // Зависший транспорт может заблокировать и DisconnectAsync. Compose запустит чистую сессию.
                 Environment.Exit(1);
             }

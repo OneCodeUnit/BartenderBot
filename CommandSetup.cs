@@ -32,12 +32,14 @@ public static class CommandSetup
         {
             events.HandleSessionCreated((client, _) =>
             {
+                client.ServiceProvider.GetRequiredService<GatewayActivity>().SessionEstablished("READY");
                 client.ServiceProvider.GetRequiredService<ILogger<BotWorker>>()
                     .LogInformation("Discord gateway READY. Chat enabled: {ChatEnabled}.", options.Chat is not null);
                 return Task.CompletedTask;
             });
             events.HandleSessionResumed((client, _) =>
             {
+                client.ServiceProvider.GetRequiredService<GatewayActivity>().SessionEstablished("RESUMED");
                 client.ServiceProvider.GetRequiredService<ILogger<BotWorker>>().LogInformation("Discord gateway RESUMED.");
                 return Task.CompletedTask;
             });
