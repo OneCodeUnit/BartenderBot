@@ -19,6 +19,8 @@ public static class CommandSetup
         if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
         services.AddDiscordClient(options.Token, intents);
+        if (options.Nickname is not null)
+            services.ConfigureEventHandlers(events => events.AddEventHandlers<NicknameHandler>());
         if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
         {
             services.AddSingleton(provider => new WorkshopPreviews(

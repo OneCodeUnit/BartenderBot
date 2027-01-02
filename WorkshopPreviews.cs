@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
@@ -11,7 +10,13 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
 {
     private const int MaxAttachments = 10;
     private const int MaxBytes = 10 * 1024 * 1024;
-    private const string DetailsUrl = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/";
+    private readonly WorkshopMetadata metadata = new(http);
+
+    internal WorkshopBatch? Prepare(string? content, CancellationToken stopping)
+    {
+        var ids = FindIds(content).Take(MaxAttachments + 1).ToArray();
+        return ids.Length == 0 ? null : new WorkshopBatch(ids, () => metadata.FetchAsync(ids, stopping));
+    }
 
     [GeneratedRegex("""(?:^|[\s<(\["'«])https://steamcommunity\.com/sharedfiles/filedetails/\?id=([0-9]{1,20})(?=$|[&#\s>)\]"'»,!?]|\.(?=\s|$))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WorkshopLink();
@@ -31,9 +36,14 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
     public async Task SendAsync(string? content, Func<IReadOnlyList<(string Name, Stream Stream)>, string?, Task> send,
         CancellationToken cancellation)
     {
-        // Одна лишняя ссылка нужна только для уведомления о превышении лимита.
-        var ids = FindIds(content).Take(MaxAttachments + 1).ToArray();
-        if (ids.Length == 0) return;
+        if (Prepare(content, cancellation) is { } batch)
+            await SendAsync(batch, send, cancellation);
+    }
+
+    internal async Task SendAsync(WorkshopBatch batch, Func<IReadOnlyList<(string Name, Stream Stream)>, string?, Task> send,
+        CancellationToken cancellation)
+    {
+        var ids = batch.Ids;
         logger?.LogDebug("Preparing Workshop previews for {LinkCount} selected links; link limit exceeded {LimitExceeded}.",
             Math.Min(ids.Length, MaxAttachments), ids.Length > MaxAttachments);
 
@@ -47,13 +57,13 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
         try
         {
             var selected = ids.Take(MaxAttachments).ToArray();
-            var previews = await FetchDetailsAsync(selected, cancellation);
+            var previews = await batch.ReadAsync(cancellation);
             foreach (var id in selected)
             {
                 cancellation.ThrowIfCancellationRequested();
                 try
                 {
-                    if (!previews.TryGetValue(id, out var uri))
+                    if (previews.GetValueOrDefault(id)?.Preview is not { } uri)
                     {
                         logger?.LogDebug("Workshop preview {WorkshopId} unavailable or its URL is not allowed.", id);
                         continue;
@@ -97,35 +107,6 @@ public sealed partial class WorkshopPreviews(HttpClient http, ILogger<WorkshopPr
             foreach (var file in files)
                 await file.DisposeAsync();
         }
-    }
-
-    private async Task<Dictionary<ulong, Uri>> FetchDetailsAsync(ulong[] ids, CancellationToken token)
-    {
-        // Метаданные повторяющихся ссылок запрашиваем один раз; порядок вложений задаёт исходный список.
-        var unique = ids.Distinct().ToArray();
-        logger?.LogDebug("Requesting Steam metadata for {WorkshopCount} unique items.", unique.Length);
-        var fields = new Dictionary<string, string> { ["itemcount"] = unique.Length.ToString(CultureInfo.InvariantCulture) };
-        for (int i = 0; i < unique.Length; i++)
-            fields[$"publishedfileids[{i}]"] = unique[i].ToString(CultureInfo.InvariantCulture);
-        using var form = new FormUrlEncodedContent(fields);
-        using var details = await http.PostAsync(DetailsUrl, form, token);
-        details.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await details.Content.ReadAsByteArrayAsync(token));
-        var items = json.RootElement.GetProperty("response").GetProperty("publishedfiledetails");
-        var result = new Dictionary<ulong, Uri>();
-        foreach (var item in items.EnumerateArray())
-        {
-            // URL из внешнего API допускается только с HTTPS, стандартным портом и известным хостом CDN.
-            if (item.TryGetProperty("result", out var status) && status.TryGetInt32(out var code) && code == 1
-                && item.TryGetProperty("publishedfileid", out var key) && ulong.TryParse(key.GetString(), out var id)
-                && item.TryGetProperty("preview_url", out var preview)
-                && Uri.TryCreate(preview.GetString(), UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo.Length == 0
-                && uri.IdnHost is ("images.steamusercontent.com" or "steamuserimages-a.akamaihd.net"
-                    or "cdn.steamusercontent.com" or "shared.fastly.steamstatic.com"))
-                result[id] = uri;
-        }
-        return result;
     }
 
     private async Task<(string Name, Stream Stream)?> DownloadAsync(ulong id, Uri uri, List<FileStream> files, CancellationToken cancellation)
