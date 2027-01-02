@@ -1,2 +1,0 @@
-BartenderBot.exe
-pause
