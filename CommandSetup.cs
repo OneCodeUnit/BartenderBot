@@ -15,7 +15,13 @@ public static class CommandSetup
     public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
     {
         var intents = SlashCommandProcessor.RequiredIntents;
-        if (options.Chat is { } chat) services.AddSingleton(chat);
+        if (options.Chat is { } chat)
+        {
+            services.AddSingleton(chat);
+            services.AddSingleton<ChatHistory>();
+            services.AddSingleton(provider => new OllamaClient(OllamaClient.CreateHttpClient(), chat,
+                provider.GetRequiredService<ILogger<OllamaClient>>()));
+        }
         if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
         services.AddDiscordClient(options.Token, intents);
