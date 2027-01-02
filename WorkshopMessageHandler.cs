@@ -34,11 +34,20 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
             try
             {
                 var self = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
-                if (ConversationInput.CanReply(self.PermissionsIn(e.Channel), e.Channel.IsThread))
+                var permissions = self.PermissionsIn(e.Channel);
+                canReply = ConversationInput.CanReply(permissions, e.Channel.IsThread);
+                var input = ConversationInput.From(e.Message, client.CurrentUser.Id, previews,
+                    options.Chat!.MaxInput, lifetime.ApplicationStopping);
+                logger.LogDebug("Discord message {MessageId}: addressed={Addressed}, canReply={CanReply}.",
+                    e.Message.Id, input.Addressed, canReply);
+                if (input.Addressed && !canReply)
+                    logger.LogWarning("Cannot reply in channel {ChannelId}: view={View}, history={History}, send={Send}, thread={Thread}.",
+                        room.Channel, permissions.HasPermission(DiscordPermission.ViewChannel),
+                        permissions.HasPermission(DiscordPermission.ReadMessageHistory),
+                        permissions.HasPermission(e.Channel.IsThread ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages),
+                        e.Channel.IsThread);
+                if (canReply)
                 {
-                    canReply = true;
-                    var input = ConversationInput.From(e.Message, client.CurrentUser.Id, previews,
-                        options.Chat!.MaxInput, lifetime.ApplicationStopping);
                     chatReply = chat.ReceiveAsync(room, e.Message.Id, e.Author.Id, input, batch,
                         Destination(e.Channel, e.Message.Id));
                 }

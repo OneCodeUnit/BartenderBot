@@ -99,8 +99,39 @@ public class ChatConfigurationTests
     [InlineData("<@42>", false, false)]
     [InlineData("<@42>", true, true)]
     [InlineData("Привет <@!42>", true, true)]
-    public void OnlyActualBotMentionTriggersChat(string text, bool mentioned, bool expected) =>
+    public void UserMentionRequiresMatchingIdAndDiscordMetadata(string text, bool mentioned, bool expected) =>
         Assert.Equal(expected, ConversationInput.Parse(text, 42, mentioned, null).Addressed);
+
+    [Fact]
+    public void ManagedBotRoleWithoutUserMentionTriggersChat()
+    {
+        var input = ConversationInput.Parse("<@&77>, привет", 42, false, null,
+            [(15, true, 11), (77, true, 42)]);
+        Assert.True(input.Addressed);
+        Assert.Equal("привет", input.Text);
+    }
+
+    [Theory]
+    [InlineData(true, 13, 77)]
+    [InlineData(false, 42, 77)]
+    [InlineData(true, null, 77)]
+    [InlineData(true, 42, 78)]
+    public void UnrelatedRolesAndUnconfirmedRoleMarkersAreIgnored(bool managed, int? owner, int id)
+    {
+        var input = ConversationInput.Parse("<@&77> привет", 42, false, null,
+            [((ulong)id, managed, (ulong?)owner)]);
+        Assert.False(input.Addressed);
+    }
+
+    [Fact]
+    public void BothMentionKindsAndReplyKeepOneQuestionAndItsQuote()
+    {
+        var quote = new ChatLine(56, 0, "Первый ответ", null);
+        var input = ConversationInput.Parse("<@&77> <@42> А дальше?", 42, true, quote, [(77, true, 42)]);
+        Assert.True(input.Addressed);
+        Assert.Equal("А дальше?", input.Text);
+        Assert.Same(quote, input.ReplyTo);
+    }
 
     [Fact]
     public void ReplyToBotWorksWithoutPingAndOutboundReplyIsStrict()

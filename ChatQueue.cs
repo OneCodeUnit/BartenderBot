@@ -64,6 +64,7 @@ internal sealed class ChatQueue(ChatOptions options, ChatHistory history, Ollama
         if (queue.Reader.Count >= 5) return ChatReplies.Busy;
         var turn = history.Remember(room, new(id, author, text, workshop), true, input.ReplyTo)!;
         if (!queue.Writer.TryWrite(new(turn, destination, now))) return ChatReplies.Busy;
+        logger.LogInformation("Queued chat request for message {MessageId}.", id);
         active.Add(author);
         accepted[author] = now;
         return null;
@@ -205,7 +206,13 @@ internal sealed class ChatQueue(ChatOptions options, ChatHistory history, Ollama
         }
 
         var messages = ChatContext.Build(options.Prompt, turn, earlier, works);
-        return messages is null ? new(ChatReplies.Invalid) : await ollama.GenerateAsync(messages, token);
+        if (messages is null)
+        {
+            logger.LogWarning("Chat context exceeds input budget for message {MessageId}.", turn.Question.Id);
+            return new(ChatReplies.Invalid);
+        }
+        logger.LogInformation("Requesting Ollama response for message {MessageId}.", turn.Question.Id);
+        return await ollama.GenerateAsync(messages, token);
     }
 
     private async Task IndicateAsync(ChatDestination destination, CancellationToken token)
@@ -233,6 +240,7 @@ internal sealed class ChatQueue(ChatOptions options, ChatHistory history, Ollama
         {
             var text = ChatText.Take(result.Text, options.MaxOutput);
             var id = await destination.Reply(text).WaitAsync(token);
+            logger.LogInformation("Discord chat reply {MessageId} sent. Generated: {Generated}.", id, result.Generated);
             if (result.Generated && turn is not null) history.Answered(turn, id, text, workshop);
         }
         catch (Exception ex)

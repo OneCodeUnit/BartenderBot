@@ -32,10 +32,19 @@ internal sealed class NicknameHandler(BotOptions options, ILogger<NicknameHandle
 
 internal readonly record struct ConversationInput(bool Addressed, string Text, ChatLine? ReplyTo)
 {
-    internal static ConversationInput Parse(string content, ulong botId, bool mentioned, ChatLine? replyTo)
+    internal static ConversationInput Parse(string content, ulong botId, bool mentioned, ChatLine? replyTo,
+        IEnumerable<(ulong Id, bool Managed, ulong? BotId)>? mentionedRoles = null)
     {
         var cleaned = mentioned
             ? content.Replace($"<@{botId}>", "").Replace($"<@!{botId}>", "") : content;
+        // Discord предлагает и пользователя, и управляемую роль бота под одним именем.
+        // Чужие интеграции и обычные роли, даже выданные боту, обращением не считаются.
+        if (mentionedRoles is not null)
+        {
+            foreach (var role in mentionedRoles)
+                if (role.Managed && role.BotId == botId)
+                    cleaned = cleaned.Replace($"<@&{role.Id}>", "");
+        }
         if (cleaned != content && content.TrimStart().StartsWith("<@", StringComparison.Ordinal))
             cleaned = cleaned.TrimStart(' ', ',', ':');
         return new(cleaned != content || replyTo?.Author == 0, cleaned.Trim(), replyTo);
@@ -60,6 +69,7 @@ internal readonly record struct ConversationInput(bool Addressed, string Text, C
             quote = new(original.Id, author.Id == botId ? 0 : author.Id,
                 ChatText.Take(ChatText.Clean(content), maxInput), previews.Prepare(content, stopping));
         }
-        return Parse(message.Content ?? "", botId, message.MentionedUsers?.Any(u => u.Id == botId) == true, quote);
+        return Parse(message.Content ?? "", botId, message.MentionedUsers?.Any(u => u.Id == botId) == true, quote,
+            message.MentionedRoles?.OfType<DiscordRole>().Select(role => (role.Id, role.IsManaged, role.Tags?.BotId)));
     }
 }

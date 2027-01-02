@@ -28,6 +28,26 @@ public static class CommandSetup
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
         if (options.Nickname is not null || options.Chat is not null) intents |= DiscordIntents.Guilds;
         services.AddDiscordClient(options.Token, intents);
+        services.ConfigureEventHandlers(events =>
+        {
+            events.HandleSessionCreated((client, _) =>
+            {
+                client.ServiceProvider.GetRequiredService<ILogger<BotWorker>>()
+                    .LogInformation("Discord gateway READY. Chat enabled: {ChatEnabled}.", options.Chat is not null);
+                return Task.CompletedTask;
+            });
+            events.HandleSessionResumed((client, _) =>
+            {
+                client.ServiceProvider.GetRequiredService<ILogger<BotWorker>>().LogInformation("Discord gateway RESUMED.");
+                return Task.CompletedTask;
+            });
+            events.HandleSocketClosed((client, e) =>
+            {
+                client.ServiceProvider.GetRequiredService<ILogger<BotWorker>>()
+                    .LogInformation("Discord gateway closed (code {Code}).", e.CloseCode);
+                return Task.CompletedTask;
+            });
+        });
         if (options.Nickname is not null)
             services.ConfigureEventHandlers(events => events.AddEventHandlers<NicknameHandler>());
         if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
