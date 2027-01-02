@@ -4,6 +4,12 @@ Discord-бот для розыгрышей, превью Steam Workshop и об�
 
 Бот написан на C# для .NET 11 и использует DSharpPlus. Он умеет отвечать изображениями-превью на ссылки Steam Workshop в выбранных каналах. Приложение работает как фоновый процесс на базе .NET Generic Host; настройки берутся из окружения и локального `.env`.
 
+## Образ для Docker и Portainer
+
+Образ публикуется в `ghcr.io/onecodeunit/rimdicebot`. При переходе со старого стека замените `ghcr.io/onecodeunit/bartenderbot:latest` в редакторе Compose и в переменной `BARTENDERBOT_IMAGE`, если она задана. Для чата с поддержкой упоминания роли подходит `ghcr.io/onecodeunit/rimdicebot:1.1.1` или более новая версия.
+
+В Portainer обновите существующий стек с повторной загрузкой образа. Сохраните имя стека, том розыгрышей и сети. При `LLM_ENABLED=true` после успешного входа в Discord в журнале появится `Discord gateway READY. Chat enabled: True.`
+
 ## Разговор с Рассказчиком
 
 Чат по умолчанию выключен. Для включения изменить переменные [пример переменных](.env.example). Для запуска вне Docker укажите доступный локальный адрес Ollama и путь к приватному файлу, например `LLM_SYSTEM_PROMPT_PATH=prompts/storyteller.txt`.

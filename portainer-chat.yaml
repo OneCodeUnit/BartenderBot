@@ -1,7 +1,7 @@
 services:
   bartenderbot:
     platform: linux/amd64
-    image: ${BARTENDERBOT_IMAGE:-ghcr.io/onecodeunit/bartenderbot:latest}
+    image: ${BARTENDERBOT_IMAGE:-ghcr.io/onecodeunit/rimdicebot:latest}
     # Portainer Standalone создаёт stack.env из переменных стека.
     env_file:
       - stack.env
