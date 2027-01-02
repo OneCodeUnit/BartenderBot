@@ -371,3 +371,6 @@ FodyWeavers.xsd
 TestResults/
 artifacts/
 /data/
+
+# Local system prompt for the Discord bot
+/prompts/storyteller.txt

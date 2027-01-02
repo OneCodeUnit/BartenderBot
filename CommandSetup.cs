@@ -15,11 +15,11 @@ public static class CommandSetup
     public static IServiceCollection AddBotCommands(this IServiceCollection services, BotOptions options)
     {
         var intents = SlashCommandProcessor.RequiredIntents;
-        // Доступ к содержимому сообщений нужен только для включённых превью Workshop.
-        if (options.WorkshopChannelIds.Count > 0)
+        if (options.Chat is { } chat) services.AddSingleton(chat);
+        if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
         services.AddDiscordClient(options.Token, intents);
-        if (options.WorkshopChannelIds.Count > 0)
+        if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
         {
             services.AddSingleton(provider => new WorkshopPreviews(
                 // Редирект не должен обходить проверку разрешённых адресов изображений.
