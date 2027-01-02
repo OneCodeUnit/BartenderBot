@@ -13,10 +13,13 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
 {
     private static readonly SemaphoreSlim Slots = new(2);
 
+    internal static bool Accepts(ulong configuredGuild, ulong? guild, bool bot, ulong? webhook, DiscordMessageType? type) =>
+        guild == configuredGuild && !bot && webhook is not > 0
+        && type is DiscordMessageType.Default or DiscordMessageType.Reply;
+
     public async Task HandleEventAsync(DiscordClient client, MessageCreatedEventArgs e)
     {
-        if (e.Guild?.Id != options.GuildId || e.Author.IsBot || e.Message.WebhookId is > 0
-            || e.Message.MessageType is not (DiscordMessageType.Default or DiscordMessageType.Reply))
+        if (e.Guild is null || !Accepts(options.GuildId, e.Guild.Id, e.Author.IsBot, e.Message.WebhookId, e.Message.MessageType))
             return;
 
         var room = new Room(options.GuildId, e.Channel.Id);
@@ -30,7 +33,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
             try
             {
                 var self = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
-                if (ConversationInput.CanReply(e.Channel, self))
+                if (ConversationInput.CanReply(self.PermissionsIn(e.Channel), e.Channel.IsThread))
                 {
                     var input = ConversationInput.From(e.Message, client.CurrentUser.Id, previews,
                         options.Chat!.MaxInput, lifetime.ApplicationStopping);
@@ -48,9 +51,11 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
         await chatReply;
     }
 
+    internal static DiscordMessageBuilder Reply(ulong messageId, string text) =>
+        new DiscordMessageBuilder().WithReply(messageId, false, true).WithAllowedMentions(Array.Empty<IMention>()).WithContent(text);
+
     private static ChatDestination Destination(DiscordChannel channel, ulong messageId) => new(
-        async text => (await channel.SendMessageAsync(new DiscordMessageBuilder()
-            .WithReply(messageId, false, true).WithAllowedMentions(Array.Empty<IMention>()).WithContent(text))).Id,
+        async text => (await channel.SendMessageAsync(Reply(messageId, text))).Id,
         channel.TriggerTypingAsync);
 
     private async Task PreviewAsync(MessageCreatedEventArgs e, Room room, WorkshopBatch batch)

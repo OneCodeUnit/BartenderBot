@@ -8,14 +8,20 @@ namespace BartenderBot;
 internal sealed class NicknameHandler(BotOptions options, ILogger<NicknameHandler> logger)
     : IEventHandler<GuildAvailableEventArgs>
 {
-    public async Task HandleEventAsync(DiscordClient client, GuildAvailableEventArgs e)
-    {
-        if (e.Guild.Id != options.GuildId || options.Nickname is not { } nickname) return;
-        try
+    public Task HandleEventAsync(DiscordClient client, GuildAvailableEventArgs e) =>
+        ApplyAsync(e.Guild.Id, async nickname =>
         {
             var member = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
             if (member.Nickname != nickname)
                 await member.ModifyAsync(edit => edit.Nickname = nickname);
+        });
+
+    internal async Task ApplyAsync(ulong guildId, Func<string, Task> update)
+    {
+        if (guildId != options.GuildId || options.Nickname is not { } nickname) return;
+        try
+        {
+            await update(nickname);
         }
         catch (Exception ex)
         {
@@ -35,12 +41,11 @@ internal readonly record struct ConversationInput(bool Addressed, string Text, C
         return new(cleaned != content || replyTo?.Author == 0, cleaned.Trim(), replyTo);
     }
 
-    internal static bool CanReply(DiscordChannel channel, DiscordMember self)
+    internal static bool CanReply(DiscordPermissions permissions, bool thread)
     {
-        var permissions = self.PermissionsIn(channel);
         return permissions.HasPermission(DiscordPermission.ViewChannel)
             && permissions.HasPermission(DiscordPermission.ReadMessageHistory)
-            && permissions.HasPermission(channel.IsThread ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages);
+            && permissions.HasPermission(thread ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages);
     }
 
     internal static ConversationInput From(DiscordMessage message, ulong botId, WorkshopPreviews previews,
