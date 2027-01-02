@@ -12,15 +12,24 @@ internal static partial class ChatOutput
     [GeneratedRegex(@"<[@#][!&]?\d+>|@(?:everyone|here)\b|\p{Cf}", RegexOptions.IgnoreCase)]
     private static partial Regex Mention();
 
+    private static string CompleteSentences(string text, int limit)
+    {
+        // Смотрим и за предел лимита, чтобы не принять точку в «1.5» за конец фразы.
+        for (int end = limit; end > 0; end--)
+        {
+            if (!char.IsWhiteSpace(text[end])) continue;
+            int i = end - 1;
+            while (i >= 0 && text[i] is '»' or '”' or '"' or ')' or ']') i--;
+            if (i >= 0 && text[i] is '.' or '!' or '?' or '…') return text[..end];
+        }
+        return "";
+    }
+
     internal static ChatResult Validate(ChatResult result, IReadOnlyList<WorkshopItem> works, int limit)
     {
         if (!result.Generated) return new(ChatText.Take(result.Text, limit));
         var text = Mention().Replace(result.Text.Normalize(NormalizationForm.FormKC), "").Trim();
-        if (text.Length > limit)
-        {
-            int end = text.LastIndexOfAny(['.', '!', '?', '…'], limit - 1);
-            text = end < 0 ? "" : text[..(end + 1)];
-        }
+        if (text.Length > limit) text = CompleteSentences(text, limit);
 
         // Исключаем из проверки только целые канонические URL фактически полученных работ.
         var remainder = WorkshopUrl().Replace(text, match =>

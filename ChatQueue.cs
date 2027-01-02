@@ -190,7 +190,9 @@ internal sealed class ChatQueue(ChatOptions options, ChatHistory history, Ollama
                 var details = await batch.ReadAsync(token);
                 foreach (var id in ids)
                 {
-                    if (!details.TryGetValue(id, out var work) || work.Description.Length == 0)
+                    if (!details.TryGetValue(id, out var work)) return new(ChatReplies.MissingMod);
+                    work = work with { Description = ChatText.Clean(work.Description) };
+                    if (work.Description.Length == 0)
                         return new(ChatReplies.MissingMod);
                     works.Add(work);
                 }

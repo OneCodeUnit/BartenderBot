@@ -27,6 +27,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
         if (!previewEnabled && options.Chat is null) return;
         var batch = previews.Prepare(e.Message.Content, lifetime.ApplicationStopping);
 
+        bool canReply = false;
         Task chatReply = Task.CompletedTask;
         if (chat is not null)
         {
@@ -35,6 +36,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
                 var self = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
                 if (ConversationInput.CanReply(self.PermissionsIn(e.Channel), e.Channel.IsThread))
                 {
+                    canReply = true;
                     var input = ConversationInput.From(e.Message, client.CurrentUser.Id, previews,
                         options.Chat!.MaxInput, lifetime.ApplicationStopping);
                     chatReply = chat.ReceiveAsync(room, e.Message.Id, e.Author.Id, input, batch,
@@ -47,7 +49,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
             }
         }
         if (previewEnabled && batch is not null)
-            await PreviewAsync(e, room, batch);
+            await PreviewAsync(e, room, batch, canReply);
         await chatReply;
     }
 
@@ -58,7 +60,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
         async text => (await channel.SendMessageAsync(Reply(messageId, text))).Id,
         channel.TriggerTypingAsync);
 
-    private async Task PreviewAsync(MessageCreatedEventArgs e, Room room, WorkshopBatch batch)
+    private async Task PreviewAsync(MessageCreatedEventArgs e, Room room, WorkshopBatch batch, bool canReply)
     {
         // Не накапливаем очередь: при двух активных обработках новое сообщение пропускается.
         if (!Slots.Wait(0))
@@ -76,6 +78,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
         try
         {
             logger.LogInformation("Processing Workshop message {MessageId} in channel {ChannelId}.", e.Message.Id, e.Channel.Id);
+            var previewSent = canReply ? history?.BeginPreview(room, batch) : null;
             await previews.SendAsync(batch, async (attachments, notice) =>
             {
                 var reply = new DiscordMessageBuilder().WithReply(e.Message.Id, false, true);
@@ -83,7 +86,7 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
                 foreach (var (name, stream) in attachments)
                     reply.AddFile(name, stream);
                 var sent = await e.Channel.SendMessageAsync(reply);
-                history?.PreviewSent(room, sent.Id, batch);
+                previewSent?.Invoke(sent.Id);
                 logger.LogInformation("Workshop reply sent for message {MessageId}: {AttachmentCount} attachments, notice {HasNotice}.",
                     e.Message.Id, attachments.Count, notice is not null);
             }, lifetime.ApplicationStopping);

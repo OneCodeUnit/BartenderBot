@@ -12,7 +12,8 @@ internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
     {
         internal readonly long Number = number;
         internal readonly List<ChatLine> Lines = [];
-        internal readonly Dictionary<ulong, WorkshopBatch> Previews = [];
+        internal readonly List<(ulong Id, WorkshopBatch Batch, long ExpiresAt)> Previews = [];
+        internal long LineCount;
         internal DateTimeOffset LastActivity;
     }
 
@@ -42,11 +43,9 @@ internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
     {
         session.LastActivity = clock.GetUtcNow();
         session.Lines.Add(line);
-        if (session.Lines.Count <= options.HistoryLimit) return;
-        session.Lines.RemoveAt(0);
-        foreach (var id in session.Previews.Where(p => !session.Lines.Any(l => l.Workshop == p.Value))
-                     .Select(p => p.Key).ToArray())
-            session.Previews.Remove(id);
+        session.LineCount++;
+        if (session.Lines.Count > options.HistoryLimit) session.Lines.RemoveAt(0);
+        session.Previews.RemoveAll(p => p.ExpiresAt <= session.LineCount);
     }
 
     public ChatTurn? Remember(Room room, ChatLine line, bool addressed, ChatLine? quote)
@@ -57,7 +56,7 @@ internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
             var selected = line.Workshop;
             if (addressed && selected is null && quote is not null)
             {
-                var cached = session.Previews.GetValueOrDefault(quote.Id)
+                var cached = session.Previews.Find(p => p.Id == quote.Id).Batch
                     ?? session.Lines.Find(x => x.Id == quote.Id)?.Workshop;
                 // При редактировании исходной ссылки используем актуальные ID из Discord.
                 if (quote.Workshop is { } fresh)
@@ -67,20 +66,36 @@ internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
             }
             bool explicitWorkshop = selected is not null;
             if (addressed && quote is null)
-                selected ??= session.Lines.LastOrDefault(x => x.Workshop is not null)?.Workshop;
+                selected ??= session.Lines.LastOrDefault(x => x.Author != 0 && x.Workshop is not null)?.Workshop;
             var earlier = addressed ? session.Lines.ToArray() : [];
             Append(session, line);
             return addressed ? new(room, session.Number, line, earlier, selected, explicitWorkshop, quote) : null;
         }
     }
 
-    public void PreviewSent(Room room, ulong id, WorkshopBatch batch)
+    // Превью доступно по Reply даже при отказе очереди. Текст отклонённого вопроса не нужен.
+    public Action<ulong> BeginPreview(Room room, WorkshopBatch batch)
     {
+        long number, expiresAt;
         lock (gate)
         {
-            if (Current(room) is { } session && session.Lines.Any(l => l.Workshop == batch))
-                session.Previews[id] = batch;
+            var session = Current(room) ?? (rooms[room] = new Session(++nextSession));
+            session.LastActivity = clock.GetUtcNow();
+            number = session.Number;
+            expiresAt = session.LineCount + options.HistoryLimit;
         }
+
+        return id =>
+        {
+            lock (gate)
+            {
+                if (Current(room) is not { } session || session.Number != number || session.LineCount >= expiresAt)
+                    return;
+                // Ограничиваем и серию превью без единой принятой реплики.
+                if (session.Previews.Count >= options.HistoryLimit) session.Previews.RemoveAt(0);
+                session.Previews.Add((id, batch, expiresAt));
+            }
+        };
     }
 
     public void Answered(ChatTurn turn, ulong id, string text, WorkshopBatch? workshop)

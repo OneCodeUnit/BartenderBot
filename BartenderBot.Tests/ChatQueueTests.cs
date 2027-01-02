@@ -273,4 +273,110 @@ public class ChatQueueTests : IAsyncLifetime
         Assert.Equal((1UL, "Ответ."), await Reply());
         pending.SetResult();
     }
+
+    [Theory]
+    [InlineData("Как тебе погода?")]
+    [InlineData("Что думаешь о погоде?")]
+    [InlineData("Сравни лето и зиму")]
+    [InlineData("Что он сказал?")]
+    public async Task GeneralQuestionDoesNotSelectRecentWorks(string question)
+    {
+        release.SetResult();
+        var works = new WorkshopBatch([5, 6], () => throw new InvalidOperationException());
+        await Send(1, 1, "Две работы", false, works);
+        await Send(2, 2, question);
+        Assert.Equal((2UL, "Ответ."), await Reply());
+        var messages = await Request();
+        Assert.Equal(3, messages.GetArrayLength());
+        Assert.EndsWith(question, messages[2].GetProperty("content").GetString());
+
+        await Send(3, 3, "Что за мод?");
+        Assert.Equal((3UL, ChatReplies.WhichMod), await Reply());
+        Assert.False(requests.Reader.TryPeek(out _));
+    }
+
+    [Theory]
+    [InlineData("Что это?")]
+    [InlineData("Как тебе?")]
+    [InlineData("А что он добавляет?")]
+    [InlineData("Как его установить?")]
+    [InlineData("Совместим ли он с 1.5?")]
+    [InlineData("Какие у него зависимости?")]
+    [InlineData("Что думаешь об этом моде?")]
+    public async Task ShortReferenceUsesSingleRecentWork(string question)
+    {
+        var work = new WorkshopBatch([5], () => Task.FromResult(new Dictionary<ulong, WorkshopItem>
+        {
+            [5] = new(5, "Фонари", "Свет для стен", null)
+        }));
+        await Send(1, 1, "Работа", false, work);
+        await Send(2, 2, question);
+        var messages = await Request();
+        Assert.Contains("Свет для стен", messages[2].GetProperty("content").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectedQuestionStillHasAnAddressablePreview(bool full)
+    {
+        await Send(1, 1);
+        await Request();
+        if (full)
+            for (ulong i = 2; i <= 6; i++) await Send(i, i);
+        var work = new WorkshopBatch([42], () => Task.FromResult(new Dictionary<ulong, WorkshopItem>
+        {
+            [42] = new(42, "Фонари", "Свет для стен", null)
+        }));
+        await Send(7, full ? 7UL : 1UL, "Отклонённый текст", workshop: work);
+        Assert.Equal((7UL, full ? ChatReplies.Busy : ChatReplies.Pending), await Reply());
+        history.BeginPreview(Room, work)(100);
+        release.SetResult();
+        for (ulong i = 1; i <= (full ? 6UL : 1UL); i++)
+        {
+            Assert.Equal((i, "Ответ."), await Reply());
+            if (i > 1) await Request();
+        }
+        await Send(8, 8, "Что за мод?", quote: new(100, 0, "", null));
+        var payload = string.Join(" ", (await Request()).EnumerateArray().Select(m => m.GetProperty("content").GetString()));
+        Assert.Contains("Workshop 42", payload);
+        Assert.DoesNotContain("Отклонённый текст", payload);
+    }
+
+    [Theory]
+    [InlineData("example.org", false)]
+    [InlineData("Свет для стен example.org", true)]
+    public async Task OnlyUsefulDescriptionReachesModelAndPreviewStillWorks(string description, bool useful)
+    {
+        release.SetResult();
+        var steam = new ChatHttpStub((request, _) => Task.FromResult(request.Method == HttpMethod.Post
+            ? new HttpResponseMessage { Content = JsonContent.Create(new
+            {
+                response = new { publishedfiledetails = new[] { new
+                {
+                    publishedfileid = "42", result = 1, title = "Фонари", description,
+                    preview_url = "https://images.steamusercontent.com/ugc/42"
+                } } }
+            }) }
+            : new HttpResponseMessage { Content = new ByteArrayContent("GIF89a-example-data"u8.ToArray()) }));
+        using var previews = new WorkshopPreviews(new HttpClient(steam));
+        var batch = previews.Prepare("https://steamcommunity.com/sharedfiles/filedetails/?id=42", CancellationToken.None)!;
+        int images = 0;
+        await previews.SendAsync(batch, (files, _) =>
+        {
+            images += files.Count;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+        Assert.Equal(1, images);
+        await Send(1, 1, "Что добавляет мод?", workshop: batch);
+        Assert.Equal(useful ? "Ответ." : ChatReplies.MissingMod, (await Reply()).Text);
+        if (useful)
+        {
+            var content = (await Request())[1].GetProperty("content").GetString();
+            Assert.Contains("Свет для стен", content);
+            Assert.DoesNotContain("example.org", content);
+        }
+        Assert.False(requests.Reader.TryPeek(out _));
+        Assert.Equal(2, steam.Calls);
+    }
 }

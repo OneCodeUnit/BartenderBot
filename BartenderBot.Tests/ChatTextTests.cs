@@ -53,4 +53,18 @@ public class ChatTextTests
         Assert.Equal("Привет", Check("@everyone @here <@1> <@!99> <@&2> Привет").Text);
         Assert.Equal("Привет", ChatText.Clean("<@1> <#2> <@&3> 123456789012345678 Привет https://example.org"));
     }
+
+    [Theory]
+    [InlineData(10, "")]
+    [InlineData(10, "Да. ")]
+    [InlineData(1000, "")]
+    [InlineData(1000, "«Да!» ")]
+    public void VersionNumberIsNotASentenceBoundary(int limit, string prefix)
+    {
+        const string version = "1.5 работает.";
+        var text = prefix + new string('я', limit - prefix.Length - 3) + " " + version;
+        var expected = prefix.Length == 0 ? new ChatResult(ChatReplies.Invalid[..Math.Min(limit, ChatReplies.Invalid.Length)])
+            : new ChatResult(prefix.TrimEnd(), true);
+        Assert.Equal(expected, ChatOutput.Validate(new(text, true), [], limit));
+    }
 }

@@ -6,11 +6,19 @@ internal sealed record ChatMessage(string Role, string Content);
 
 internal static partial class ChatContext
 {
-    [GeneratedRegex(@"\b(мод(?:а|е|у|ом|ы|ов|ами|ификаци\p{L}*)?|мастерск\p{L}*|зависимост\p{L}*|совмести\p{L}*|сравни\p{L}*|установ\p{L}*|воркшоп\p{L}*|workshop|что (это|он|она)|что добавляет|как тебе|что думаешь|расскажи про|стоит (ли )?ставить)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(мод(?:а|е|у|ом|ы|ов|ам|ами|ах|ификаци\p{L}*)?|мастерск\p{L}*|воркшоп\p{L}*|workshop)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ModQuestion();
 
+    // Общие обороты с собственной темой («Как тебе погода?») не относятся к последней ссылке.
+    [GeneratedRegex(@"^(?:а )?(?:что это(?: такое)?|что (?:(?:он|она) )?добавляет|" +
+        @"как тебе(?: это| он| она)?|что думаешь(?: об этом| о н[её]м| о ней)?|" +
+        @"расскажи про (?:него|не[её]|это)|стоит (?:ли )?ставить|" +
+        @"как (?:(?:его|е[её]) )?установить|какие (?:у него )?зависимости|" +
+        @"совместима? (?:ли )?(?:он|она) с .+|сравни их)[?!.… ]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex ShortReference();
+
     internal static bool NeedsWorkshop(ChatTurn turn) => turn.Selected is not null &&
-        (turn.ExplicitWorkshop || ModQuestion().IsMatch(turn.Question.Text));
+        (turn.ExplicitWorkshop || ModQuestion().IsMatch(turn.Question.Text) || ShortReference().IsMatch(turn.Question.Text));
 
     // Приблизительный бюджет для русского текста. Фактический расход возвращает Ollama.
     private static int Cost(string text)
@@ -49,7 +57,7 @@ internal static partial class ChatContext
         int budget = 8192 - 512 - 256 - Cost(prompt) - Cost(question.Content);
         if (budget < 0) return null;
         var descriptions = works.Select(w =>
-            $"Workshop {w.Id}. {ChatText.Clean(w.Title)}\n{ChatText.Clean(w.Description)}").ToArray();
+            $"Workshop {w.Id}. {ChatText.Clean(w.Title)}\n{w.Description}").ToArray();
         budget -= descriptions.Length * 32;
         int remaining = budget - descriptions.Sum(Cost) - history.Sum(m => Cost(m.Content));
         while (remaining < 0 && history.Count > 0)
