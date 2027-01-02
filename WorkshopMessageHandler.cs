@@ -32,7 +32,8 @@ internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreview
                 var self = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
                 if (ConversationInput.CanReply(e.Channel, self))
                 {
-                    var input = ConversationInput.From(e.Message, client.CurrentUser.Id);
+                    var input = ConversationInput.From(e.Message, client.CurrentUser.Id, previews,
+                        options.Chat!.MaxInput, lifetime.ApplicationStopping);
                     chatReply = chat.ReceiveAsync(room, e.Message.Id, e.Author.Id, input, batch,
                         Destination(e.Channel, e.Message.Id));
                 }

@@ -2,7 +2,8 @@ namespace BartenderBot;
 
 internal readonly record struct Room(ulong Guild, ulong Channel);
 internal sealed record ChatLine(ulong Id, ulong Author, string Text, WorkshopBatch? Workshop, ulong? InReplyTo = null);
-internal sealed record ChatTurn(Room Room, long Session, ChatLine Question, ChatLine[] Earlier, WorkshopBatch? Selected, bool ExplicitWorkshop);
+internal sealed record ChatTurn(Room Room, long Session, ChatLine Question, ChatLine[] Earlier, WorkshopBatch? Selected, bool ExplicitWorkshop,
+    ChatLine? Quote);
 
 // Доступ к истории разделяют обработчик событий и один фоновый читатель очереди.
 internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
@@ -48,22 +49,28 @@ internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
             session.Previews.Remove(id);
     }
 
-    public ChatTurn? Remember(Room room, ChatLine line, bool addressed, ulong? replyId)
+    public ChatTurn? Remember(Room room, ChatLine line, bool addressed, ChatLine? quote)
     {
         lock (gate)
         {
             var session = Current(room) ?? (rooms[room] = new Session(++nextSession));
             var selected = line.Workshop;
-            if (addressed && selected is null)
+            if (addressed && selected is null && quote is not null)
             {
-                if (replyId is ulong id)
-                    selected = session.Previews.GetValueOrDefault(id) ?? session.Lines.Find(x => x.Id == id)?.Workshop;
+                var cached = session.Previews.GetValueOrDefault(quote.Id)
+                    ?? session.Lines.Find(x => x.Id == quote.Id)?.Workshop;
+                // При редактировании исходной ссылки используем актуальные ID из Discord.
+                if (quote.Workshop is { } fresh)
+                    selected = cached?.Ids.SequenceEqual(fresh.Ids) == true ? cached : fresh;
+                else if (quote.Author == 0)
+                    selected = cached; // Ответ на превью без текстовой ссылки.
             }
             bool explicitWorkshop = selected is not null;
-            if (addressed) selected ??= session.Lines.LastOrDefault(x => x.Workshop is not null)?.Workshop;
+            if (addressed && quote is null)
+                selected ??= session.Lines.LastOrDefault(x => x.Workshop is not null)?.Workshop;
             var earlier = addressed ? session.Lines.ToArray() : [];
             Append(session, line);
-            return addressed ? new(room, session.Number, line, earlier, selected, explicitWorkshop) : null;
+            return addressed ? new(room, session.Number, line, earlier, selected, explicitWorkshop, quote) : null;
         }
     }
 
@@ -99,6 +106,8 @@ internal sealed class ChatHistory(ChatOptions options, TimeProvider clock)
                 int index = lines.FindIndex(x => x.Id == id);
                 if (index >= 0) lines.Insert(index + 1, answer);
             }
+            // Цитату передаём вместе с вопросом, даже когда остальную историю приходится сокращать.
+            if (turn.Quote is { } quote) lines.RemoveAll(x => x.Id == quote.Id);
             return lines.TakeLast(options.HistoryLimit - 1).ToArray();
         }
     }

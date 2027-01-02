@@ -24,13 +24,15 @@ internal sealed class NicknameHandler(BotOptions options, ILogger<NicknameHandle
     }
 }
 
-internal readonly record struct ConversationInput(bool Addressed, string Text, ulong? ReplyTo)
+internal readonly record struct ConversationInput(bool Addressed, string Text, ChatLine? ReplyTo)
 {
-    internal static ConversationInput Parse(string content, ulong botId, bool mentioned, ulong? replyId, ulong? replyAuthor)
+    internal static ConversationInput Parse(string content, ulong botId, bool mentioned, ChatLine? replyTo)
     {
         var cleaned = mentioned
             ? content.Replace($"<@{botId}>", "").Replace($"<@!{botId}>", "") : content;
-        return new(cleaned != content || (replyId.HasValue && replyAuthor == botId), cleaned.Trim(), replyId);
+        if (cleaned != content && content.TrimStart().StartsWith("<@", StringComparison.Ordinal))
+            cleaned = cleaned.TrimStart(' ', ',', ':');
+        return new(cleaned != content || replyTo?.Author == 0, cleaned.Trim(), replyTo);
     }
 
     internal static bool CanReply(DiscordChannel channel, DiscordMember self)
@@ -41,11 +43,18 @@ internal readonly record struct ConversationInput(bool Addressed, string Text, u
             && permissions.HasPermission(channel.IsThread ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages);
     }
 
-    internal static ConversationInput From(DiscordMessage message, ulong botId)
+    internal static ConversationInput From(DiscordMessage message, ulong botId, WorkshopPreviews previews,
+        int maxInput, CancellationToken stopping)
     {
-        var original = message.MessageType == DiscordMessageType.Reply
-            && message.ReferencedMessage?.ChannelId == message.ChannelId ? message.ReferencedMessage : null;
-        return Parse(message.Content ?? "", botId, message.MentionedUsers?.Any(u => u.Id == botId) == true,
-            original?.Id, original?.Author?.Id);
+        ChatLine? quote = null;
+        if (message.MessageType == DiscordMessageType.Reply
+            && message.ReferencedMessage is { Author: { } author } original && original.ChannelId == message.ChannelId)
+        {
+            // Снимок только непосредственного родителя, без цепочки ответов и вложений.
+            var content = original.Content ?? "";
+            quote = new(original.Id, author.Id == botId ? 0 : author.Id,
+                ChatText.Take(ChatText.Clean(content), maxInput), previews.Prepare(content, stopping));
+        }
+        return Parse(message.Content ?? "", botId, message.MentionedUsers?.Any(u => u.Id == botId) == true, quote);
     }
 }
