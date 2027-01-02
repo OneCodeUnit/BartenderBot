@@ -1,0 +1,38 @@
+services:
+  bartenderbot:
+    platform: linux/amd64
+    image: ${BARTENDERBOT_IMAGE:-ghcr.io/onecodeunit/bartenderbot:latest}
+    # Portainer Standalone создаёт stack.env из переменных стека.
+    env_file:
+      - stack.env
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    volumes:
+      - raffle-data:/app/data
+      - /mnt/base/appdata/bartenderbot/prompts:/app/prompts:ro
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - proxy
+      - llm
+
+volumes:
+  raffle-data:
+
+networks:
+  proxy:
+    name: ${CADDY_NETWORK:-proxy}
+    external: true
+  llm:
+    name: rimdice-llm
+    external: true

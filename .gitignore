@@ -374,3 +374,6 @@ artifacts/
 
 # Local system prompt for the Discord bot
 /prompts/storyteller.txt
+
+# Portainer stack variables may contain Discord credentials
+/stack.env
