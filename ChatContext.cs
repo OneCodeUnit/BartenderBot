@@ -6,12 +6,11 @@ internal sealed record ChatMessage(string Role, string Content);
 
 internal static partial class ChatContext
 {
-    [GeneratedRegex(@"\b(мод\p{L}*|мастерск\p{L}*|зависимост\p{L}*|совмести\p{L}*|сравни\p{L}*|установ\p{L}*|воркшоп\p{L}*|workshop|что (это|он|она)|стоит (ли )?ставить)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(мод(?:а|е|у|ом|ы|ов|ами|ификаци\p{L}*)?|мастерск\p{L}*|зависимост\p{L}*|совмести\p{L}*|сравни\p{L}*|установ\p{L}*|воркшоп\p{L}*|workshop|что (это|он|она)|что добавляет|как тебе|что думаешь|расскажи про|стоит (ли )?ставить)\b", RegexOptions.IgnoreCase)]
     private static partial Regex ModQuestion();
 
     internal static bool NeedsWorkshop(ChatTurn turn) => turn.Selected is not null &&
-        (turn.ExplicitWorkshop || ModQuestion().IsMatch(turn.Question.Text)
-         || turn.Earlier.LastOrDefault()?.Workshop == turn.Selected);
+        (turn.ExplicitWorkshop || ModQuestion().IsMatch(turn.Question.Text));
 
     // Приблизительный бюджет для русского текста. Фактический расход возвращает Ollama.
     private static int Cost(string text)

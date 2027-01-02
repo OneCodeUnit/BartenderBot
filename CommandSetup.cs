@@ -19,11 +19,14 @@ public static class CommandSetup
         {
             services.AddSingleton(chat);
             services.AddSingleton<ChatHistory>();
+            services.AddSingleton<ChatQueue>();
+            services.AddHostedService(provider => provider.GetRequiredService<ChatQueue>());
             services.AddSingleton(provider => new OllamaClient(OllamaClient.CreateHttpClient(), chat,
                 provider.GetRequiredService<ILogger<OllamaClient>>()));
         }
         if (options.WorkshopChannelIds.Count > 0 || options.Chat is not null)
             intents |= DiscordIntents.GuildMessages | DiscordIntents.MessageContents;
+        if (options.Nickname is not null || options.Chat is not null) intents |= DiscordIntents.Guilds;
         services.AddDiscordClient(options.Token, intents);
         if (options.Nickname is not null)
             services.ConfigureEventHandlers(events => events.AddEventHandlers<NicknameHandler>());

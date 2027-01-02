@@ -13,7 +13,7 @@ internal sealed class NicknameHandler(BotOptions options, ILogger<NicknameHandle
         if (e.Guild.Id != options.GuildId || options.Nickname is not { } nickname) return;
         try
         {
-            var member = e.Guild.CurrentMember;
+            var member = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
             if (member.Nickname != nickname)
                 await member.ModifyAsync(edit => edit.Nickname = nickname);
         }

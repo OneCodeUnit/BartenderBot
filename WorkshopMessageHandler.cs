@@ -6,9 +6,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BartenderBot;
 
-/// <summary>Отвечает превью на ссылки Workshop в разрешённых каналах и ограничивает число параллельных обработок.</summary>
-public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews previews,
-    IHostApplicationLifetime lifetime, ILogger<WorkshopMessageHandler> logger) : IEventHandler<MessageCreatedEventArgs>
+/// <summary>Разделяет входящее событие между чатом и независимым показом превью.</summary>
+internal sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews previews,
+    IHostApplicationLifetime lifetime, ILogger<WorkshopMessageHandler> logger,
+    ChatQueue? chat = null, ChatHistory? history = null) : IEventHandler<MessageCreatedEventArgs>
 {
     private static readonly SemaphoreSlim Slots = new(2);
 
@@ -18,12 +19,42 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
             || e.Message.MessageType is not (DiscordMessageType.Default or DiscordMessageType.Reply))
             return;
 
+        var room = new Room(options.GuildId, e.Channel.Id);
         var previewEnabled = options.WorkshopChannelIds.Contains(e.Channel.Id);
         if (!previewEnabled && options.Chat is null) return;
         var batch = previews.Prepare(e.Message.Content, lifetime.ApplicationStopping);
 
+        Task chatReply = Task.CompletedTask;
+        if (chat is not null)
+        {
+            try
+            {
+                var self = e.Guild.CurrentMember ?? await e.Guild.GetMemberAsync(client.CurrentUser.Id);
+                if (ConversationInput.CanReply(e.Channel, self))
+                {
+                    var input = ConversationInput.From(e.Message, client.CurrentUser.Id);
+                    chatReply = chat.ReceiveAsync(room, e.Message.Id, e.Author.Id, input, batch,
+                        Destination(e.Channel, e.Message.Id));
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("Cannot handle chat message {MessageId} ({ErrorType}).", e.Message.Id, ex.GetType().Name);
+            }
+        }
+        if (previewEnabled && batch is not null)
+            await PreviewAsync(e, room, batch);
+        await chatReply;
+    }
+
+    private static ChatDestination Destination(DiscordChannel channel, ulong messageId) => new(
+        async text => (await channel.SendMessageAsync(new DiscordMessageBuilder()
+            .WithReply(messageId, false, true).WithAllowedMentions(Array.Empty<IMention>()).WithContent(text))).Id,
+        channel.TriggerTypingAsync);
+
+    private async Task PreviewAsync(MessageCreatedEventArgs e, Room room, WorkshopBatch batch)
+    {
         // Не накапливаем очередь: при двух активных обработках новое сообщение пропускается.
-        if (!previewEnabled || batch is null) return;
         if (!Slots.Wait(0))
         {
             logger.LogWarning("Workshop message {MessageId} in channel {ChannelId} skipped: all processing slots are busy.",
@@ -45,7 +76,8 @@ public sealed class WorkshopMessageHandler(BotOptions options, WorkshopPreviews 
                 if (notice is not null) reply.WithContent(notice);
                 foreach (var (name, stream) in attachments)
                     reply.AddFile(name, stream);
-                await e.Channel.SendMessageAsync(reply);
+                var sent = await e.Channel.SendMessageAsync(reply);
+                history?.PreviewSent(room, sent.Id, batch);
                 logger.LogInformation("Workshop reply sent for message {MessageId}: {AttachmentCount} attachments, notice {HasNotice}.",
                     e.Message.Id, attachments.Count, notice is not null);
             }, lifetime.ApplicationStopping);
